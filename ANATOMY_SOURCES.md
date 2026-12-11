@@ -2,12 +2,12 @@
 ## Scope
 Left canine pelvic limb; an original procedural teaching model, not a segmented specimen. The references support the identity, relative anatomical location and function of the structures. The authored coordinates, mesh profiles, tendon routing and motion are approximate and have not been registered to CT/MRI or validated against cadaver measurements. No external mesh, photograph or illustration was copied. Not for diagnosis or surgical planning.
 
-## Changes (55 → 89 selectable structures)
+## Changes (55 → 94 selectable structures)
 | Area | Before | After |
 |---|---:|---:|
 | Bones | 13 | 18 |
 | Muscles | 24 | 31 |
-| Ligaments | 5 | 8 |
+| Ligaments | 5 | 13 |
 | Nerves | 6 | 12 |
 | Vessels | 5 | 10 |
 | Menisci | 0 | 2 |
@@ -19,7 +19,7 @@ Left canine pelvic limb; an original procedural teaching model, not a segmented 
 - Add C-shaped meniscal proxies, femoral head and transverse acetabular ligaments, lateral meniscofemoral ligament.
 - Add separate common deep digital flexor tendon and four digital slips; model the common calcanean fascial contribution as a shared proxy, not three individually reconstructed slips.
 - Add fibular divisions, plantar and gluteal nerves, plus popliteal, tibial, dorsal pedal and deep femoral arteries. Correct femoral-to-popliteal naming and principal pedal supply.
-- Add selectable meniscus/tendon layers and source links on the information cards for 54 structures.
+- Add selectable meniscus/tendon layers and source links on the information cards for 59 structures.
 
 ## Sources and supported claims
 All links accessed 2026-12-11. Paraphrased anatomical facts, no reproduction of figures.
@@ -35,9 +35,12 @@ All links accessed 2026-12-11. Paraphrased anatomical facts, no reproduction of 
 
 ## Validation
 - JavaScript compilation of the inline script passed.
-- Executed the structure-data declarations independently: 89 unique IDs; all 36 new IDs have references; no orphan references or missing source keys.
+- Executed the structure-data declarations independently: 94 unique IDs; 41 new IDs have references; no orphan references or missing source keys.
 - Checked dynamic path segment names, finite coordinates, positive radii and four-element muscle action arrays.
 - Browser/WebGL rendering, interaction regression, anatomical registration and clinical expert review have not been performed. Do not equate data validation with anatomical accuracy.
 
 ## Remaining work
-Validate C-shaped meniscal position in neutral and flexion (currently fixed to tibia); improve patellar tracking and separate meniscotibial attachments. Refine tarsal articular surfaces and individual digits, independent gastrocnemius/fascial slips and deep hip muscles. Obtain appropriately licensed segmented canine meshes, align to a consistent left-limb coordinate frame, retain provenance and distinguish measured from schematic geometry. Verify pose trajectories and test each tool in browser before merge.
+Validate C-shaped meniscal position in neutral and flexion (currently fixed to tibia); improve patellar tracking and refine the newly added meniscotibial attachment geometry. Refine tarsal articular surfaces and individual digits, independent gastrocnemius/fascial slips and deep hip muscles. Obtain appropriately licensed segmented canine meshes, align to a consistent left-limb coordinate frame, retain provenance and distinguish measured from schematic geometry. Verify pose trajectories and test each tool in browser before merge.
+
+## Second-pass literature review
+Rechecked UMN Labs 5–7, 20–21, the quadriceps cadaver study and IVIS stifle anatomy. Added four meniscotibial ligaments and the intermeniscal ligament; aligned the schematic meniscofemoral origin with the lateral caudal horn. All 94 IDs are unique; 59 structures have source mappings. This is AI-assisted literature cross-checking, not independent veterinarian/anatomist sign-off. Browser regression workflow is included; consult its actual run conclusion. The initial Ubuntu 26.04 runner failed to install Chromium; pinned Ubuntu 24.04 for compatibility.
