@@ -37,10 +37,13 @@ All links accessed 2026-12-11. Paraphrased anatomical facts, no reproduction of 
 - JavaScript compilation of the inline script passed.
 - Executed the structure-data declarations independently: 94 unique IDs; 41 new IDs have references; no orphan references or missing source keys.
 - Checked dynamic path segment names, finite coordinates, positive radii and four-element muscle action arrays.
-- Browser/WebGL rendering, interaction regression, anatomical registration and clinical expert review have not been performed. Do not equate data validation with anatomical accuracy.
+- Browser/WebGL smoke and selected interaction regression tests passed (see below). Anatomical registration and clinical expert review have not been performed. Do not equate data validation with anatomical accuracy.
 
 ## Remaining work
 Validate C-shaped meniscal position in neutral and flexion (currently fixed to tibia); improve patellar tracking and refine the newly added meniscotibial attachment geometry. Refine tarsal articular surfaces and individual digits, independent gastrocnemius/fascial slips and deep hip muscles. Obtain appropriately licensed segmented canine meshes, align to a consistent left-limb coordinate frame, retain provenance and distinguish measured from schematic geometry. Verify pose trajectories and test each tool in browser before merge.
 
 ## Second-pass literature review
 Rechecked UMN Labs 5–7, 20–21, the quadriceps cadaver study and IVIS stifle anatomy. Added four meniscotibial ligaments and the intermeniscal ligament; aligned the schematic meniscofemoral origin with the lateral caudal horn. All 94 IDs are unique; 59 structures have source mappings. This is AI-assisted literature cross-checking, not independent veterinarian/anatomist sign-off. Browser regression workflow is included; consult its actual run conclusion. The initial Ubuntu 26.04 runner failed to install Chromium; pinned Ubuntu 24.04 for compatibility.
+
+## Confirmed Chromium smoke test (2026-12-11)
+[Successful GitHub Actions run](https://github.com/jygusa57-lab/canine-hindlimb-3d/actions/runs/48730402845), code identical to merged index.html (blob 9efae83bb6fbb43946a7cec243821053ece4448f). Chromium rendered 94 structures, 205 draw calls, 149,980 triangles, finite geometry. Tests passed for structure selection, source links, isolation, cut/reflect/restore, pose slider, section and reset; no page errors. [Screenshot artifact](https://github.com/jygusa57-lab/canine-hindlimb-3d/actions/runs/48730402845/artifacts/16494641168) contains lateral, meniscus and section screenshots. Automated checks are not visual inspection or independent expert review.
