@@ -361,7 +361,7 @@ const SOURCES={
  lab21:['UMN: pelvic limb nerves and pedal arteries','https://vanat.ahc.umn.edu/carnLabs/Lab21/Lab21.html'],
  bones:['Sheridan: canine skeletal atlas','https://ltsa.sheridancollege.ca/apps/vettech/'],
  quad:['Canine quadriceps anatomy, 2026','https://www.scielo.br/j/cr/a/YKYkVLh3kfwPsrcNvTSZhZK/?lang=en'],
- men:['Comparative canine meniscus review, 2018','https://pmc.ncbi.nlm.nih.gov/articles/PMC5911564/'],
+ men:['Comparative canine meniscus review, 2018','https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2018.00073/full'],
  ivis:['IVIS: cruciate and meniscal injuries','https://www.ivis.org/library/mechanisms-of-disease-small-animal-surgery-3rd-ed/cranial-cruciate-ligament-and-meniscal-injuries-dogs'],
  vessel:['UMN: popliteal and tibial arteries','https://vanat.ahc.umn.edu/carnLabs/Lab20/Img20-11.html'],
  gait:['Canine musculoskeletal gait model, 2020','https://pmc.ncbi.nlm.nih.gov/articles/PMC7079575/'],
@@ -398,7 +398,7 @@ citeIds('meniscus-medial meniscus-lateral','lab7','men','ivis');
 LIGS.push(
  ['femoral-head-lig','Ligament of femoral head','Lig. capitis ossis femoris',[['P',0,50,-2.65],['F',.1,50.1,-1.85]],{r:.15},{o:'Acetabular fossa',i:'Fovea of femoral head',a:'Contributes to hip stability.'}],
  ['transverse-acetabular','Transverse acetabular ligament','Lig. transversum acetabuli',[['P',-1.25,48.65,.25],['P',0,48.1,.25],['P',1.25,48.65,.25]],{r:.13},{d:'Bridges the acetabular notch.'}],
- ['meniscofemoral','Meniscofemoral ligament','Lig. meniscofemorale',[['T',4.65,30.68,1.12],['F',5.5,31.5,.06]],{r:.12},{o:'Caudal horn of lateral meniscus',i:'Lateral surface of medial femoral condyle',a:'Anchors the lateral meniscus to the femur.'}]
+ ['meniscofemoral','Meniscofemoral ligament','Lig. meniscofemorale',[['T',5.064,30.68,.866],['F',5.5,31.5,.06]],{r:.12},{o:'Caudal horn of lateral meniscus',i:'Lateral surface of medial femoral condyle',a:'Anchors the lateral meniscus to the femur.'}]
 );
 citeIds('femoral-head-lig transverse-acetabular','lab7');citeIds('meniscofemoral','lab7','men','ivis');
 /* Fourth quadriceps head: separate deep belly and insertion. */
@@ -451,6 +451,17 @@ named(MUS,'tcr')[6].n='Common fibular nerve (deep branch)';
 named(LIGS,'mcl')[5].d='Medial collateral ligament blends with joint capsule and medial meniscal attachment.';
 citeIds('mcl','lab7','men');citeIds('tcr lde cfib tib fem saph obt sci','lab21');
 citeIds('gasl gasm sdf bic st grac calcaneus','lab7');
+/* Meniscal horns and intermeniscal connection, derived from the same schematic arc as each meniscus. */
+for(const [z,side,label] of [[-.53,-1,'medial'],[1.33,1,'lateral']]){
+ for(const [end,sign] of [['cranial',1],['caudal',-1]]){
+  const a=sign*Math.PI*.82, x=5.6+Math.sin(a), hz=z+side*.55*Math.cos(a);
+  const id='meniscotibial-'+label+'-'+end;
+  LIGS.push([id,(label+' '+end+' meniscotibial ligament').replace(/^./,c=>c.toUpperCase()),'Lig. meniscotibiale '+(end==='cranial'?'craniale':'caudale'),[['T',x,30.68,hz],['T',x+sign*.26,30.37,.4+side*.14]],{r:.075},{o:end+' horn of '+label+' meniscus',i:end+' intercondylar region of tibia',a:'Anchors the meniscal horn; geometry is schematic.'}]);
+  citeIds(id,'ivis','men');
+ }
+}
+LIGS.push(['intermeniscal','Intermeniscal ligament','Lig. transversum genus',[['T',6.136,30.68,-.066],['T',6.4,30.62,.4],['T',6.136,30.68,.866]],{r:.075},{d:'Connects the cranial horns of the medial and lateral menisci.'}]);
+citeIds('intermeniscal','ivis','men');
 /* Keep existing approximations explicit; references support anatomy, not exact coordinates. */
 
 /* ---------- build ---------- */
