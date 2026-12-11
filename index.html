@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Canine hindlimb 3D anatomy</title>
+<meta name="claude:search" content="Interactive 3D model of the dog's pelvic limb, from the os coxae down to the digits, with bones, muscles, ligaments, nerves and vessels labelled in English. You can rotate it, cut structures with a scalpel, reflect transected muscles, retract structures aside, contract a muscle to see the joint it moves, and slice the limb with a section plane. A dark dissection-table viewport with a side panel, like a veterinary anatomy atlas or dissection simulator.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical, precise, calm — a dissection atlas, not a toy.
+   IDEA: the dissection table — surgical-drape green field, instruments along the top edge.
+   PICTURE: the limb itself, large, lit like a specimen under an OR lamp.
+   COLOUR and TYPE: drape green ground, bone ivory, muscle red, nerve yellow as the sharp accent; IBM Plex Sans (+KR).
+   LAYOUT: viewport fills the left, instrument tray over it; atlas notes in a right column; stacks under 820px. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f3,#0d1413);--card:light-dark(#ffffff,#141e1c);--ink:light-dark(#17211f,#e6ece9);--mut:light-dark(#5a6764,#93a29e);--line:light-dark(#dbe2df,#243230);--acc:light-dark(#1f6b5c,#5fbfa6);--hi:#f2c230;--drape:#123a33;--drape2:#0a221e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans","IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:100vh;height:100dvh}
+.stage{position:relative;overflow:hidden;background:radial-gradient(120% 90% at 45% 35%,#1d4a42 0%,var(--drape) 45%,var(--drape2) 100%);touch-action:none}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tray{position:absolute;left:12px;top:12px;right:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;pointer-events:none}
+.tray>*{pointer-events:auto}
+.tool{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #ffffff26;background:#0a1d1acc;color:#e8f0ed;backdrop-filter:blur(6px);font-weight:500}
+.tool kbd{font:11px/1 "IBM Plex Sans";opacity:.55;border:1px solid #ffffff40;border-radius:4px;padding:2px 4px}
+.tool[aria-pressed=true]{background:#f2c230;color:#1b1503;border-color:#f2c230}
+.tool[aria-pressed=true] kbd{border-color:#1b150366}
+.tool svg{width:18px;height:18px;flex:none}
+.views{position:absolute;right:12px;bottom:12px;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.views button{min-height:36px;padding:0 11px;border-radius:8px;border:1px solid #ffffff22;background:#0a1d1ab3;color:#cfe0da;font-size:13px}
+.hint{position:absolute;left:12px;bottom:12px;max-width:min(440px,calc(100% - 250px));color:#d9e7e2;font-size:13px;background:#0a1d1aa6;border-radius:8px;padding:8px 11px;line-height:1.45}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lb{position:absolute;left:0;top:0;white-space:nowrap;font-size:12px;color:#f4f8f6;text-shadow:0 1px 2px #000,0 0 6px #000;transform-origin:0 50%;display:flex;align-items:center;gap:5px;transition:opacity .15s}
+.lb::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;box-shadow:0 0 0 1.5px #0008}
+.lb.sel{color:#f2c230;font-weight:600;font-size:13px;z-index:2}
+#tip{position:absolute;pointer-events:none;background:#0a1d1aee;color:#fff;font-size:12px;padding:4px 8px;border-radius:6px;display:none;white-space:nowrap;z-index:5}
+#toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);background:#f2c230;color:#1b1503;font-weight:500;font-size:13px;padding:7px 13px;border-radius:8px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90%;text-align:center}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:#cfe0da;font-size:14px}
+@media(max-width:820px){.app{grid-template-columns:1fr;grid-template-rows:auto auto;height:auto}.stage{height:64vh;min-height:420px}.hint{display:none}.tool{padding:0 11px}.tool kbd{display:none}}
+</style>
+<div class="app">
+<div class="stage" id="stage">
+  <div id="load">3D 모델 불러오는 중…</div>
+  <canvas id="cv" aria-label="3D canine hindlimb model"></canvas>
+  <div id="labels"></div>
+  <div class="tray" role="toolbar" aria-label="도구">
+    <button class="tool" data-tool="select" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 8-6 2-2 6z"/></svg>선택<kbd>1</kbd></button>
+    <button class="tool" data-tool="scalpel" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21l9-9M12 12l7-7c1 2 0 5-3 7z"/></svg>자르기<kbd>2</kbd></button>
+    <button class="tool" data-tool="reflect" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20c0-8 4-14 12-14M16 2l4 4-4 4"/></svg>젖히기<kbd>3</kbd></button>
+    <button class="tool" data-tool="retract" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h12M12 6l6 6-6 6M20 4v16"/></svg>댕기기<kbd>4</kbd></button>
+    <button class="tool" data-tool="contract" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg>수축<kbd>5</kbd></button>
+  </div>
+  <div class="hint" id="hint"></div>
+  <div class="views"><button data-view="lat">Lateral</button><button data-view="med">Medial</button><button data-view="cr">Cranial</button><button data-view="cd">Caudal</button></div>
+  <div id="tip"></div><div id="toast"></div>
+</div>
+
+<style>
+.panel{background:var(--bg);border-left:1px solid var(--line);overflow-y:auto;padding:18px 18px 40px}
+.panel h1{font-size:22px;line-height:1.15;margin:0 0 4px;font-weight:600;text-wrap:balance}
+.sub{color:var(--mut);font-size:13px;margin:0 0 14px}
+.sec{border-top:1px solid var(--line);padding:14px 0}
+.sec h2{font-size:13px;font-weight:600;margin:0 0 10px;color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card .nm{font-size:19px;font-weight:600;line-height:1.2}
+.card .lt{font-style:italic;color:var(--mut);font-size:13px;margin-top:2px}
+.chip{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc);margin-top:8px}
+dl{margin:10px 0 0;display:grid;grid-template-columns:76px minmax(0,1fr);gap:5px 10px;font-size:13.5px}
+dt{color:var(--mut)}dd{margin:0}
+.note{margin-top:10px;font-size:13px;background:color-mix(in srgb,var(--hi) 16%,transparent);border-radius:8px;padding:8px 10px}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.btn{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-size:13px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:disabled{opacity:.4;cursor:default}
+.empty{color:var(--mut);font-size:13.5px}
+.seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{flex:1;min-height:38px;border:0;background:var(--card);font-size:12.5px;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+.row{display:grid;grid-template-columns:96px minmax(0,1fr) 44px;align-items:center;gap:8px;font-size:13px;margin-top:8px}
+.row output{text-align:right;font-variant-numeric:tabular-nums;color:var(--mut);white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+.lay{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:13px}
+.lay label,.it label{display:flex;align-items:center;gap:7px;min-height:30px;cursor:pointer}
+.sw{width:11px;height:11px;border-radius:3px;flex:none}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--acc);margin:0}
+#q{width:100%;min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 10px;font-size:16px}
+.list{margin-top:8px;font-size:13px}
+.grp{color:var(--mut);font-size:12px;margin:10px 0 2px}
+.it{display:flex;align-items:center;gap:4px}
+.it button{flex:1;text-align:left;background:none;border:0;padding:5px 4px;border-radius:6px;min-height:30px}
+.it button:hover,.it button.on{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.it button.on{color:var(--acc);font-weight:600}
+.foot{color:var(--mut);font-size:12px;margin-top:14px}
+@media(max-width:820px){.panel{border-left:0;border-top:1px solid var(--line)}}
+</style>
+<aside class="panel">
+  <h1>Canine hindlimb</h1>
+  <p class="sub">Os coxae → digits · 뼈·근육·인대·신경·혈관 3D 해부 모델 (좌측 후지)</p>
+
+  <div class="sec" style="border-top:0;padding-top:4px"><div class="card" id="info"><p class="empty">구조를 클릭하면 기시·정지·작용·신경지배가 여기 표시됩니다. 위쪽 도구로 자르고, 젖히고, 댕기고, 수축시켜 보세요.</p></div></div>
+
+  <div class="sec"><h2>단면 (Section plane)</h2>
+    <div class="seg" id="planeSeg"><button data-p="off" aria-pressed="true">끄기</button><button data-p="sag" aria-pressed="false">Sagittal</button><button data-p="tra" aria-pressed="false">Transverse</button><button data-p="dor" aria-pressed="false">Dorsal</button></div>
+    <div class="row"><span>위치</span><input type="range" id="planePos" min="0" max="1" step="0.002" value="0.5" disabled><button class="btn" id="planeFlip" disabled style="min-height:30px;padding:0 6px">반전</button></div>
+  </div>
+
+  <div class="sec"><h2>관절 각도 (기립 자세 기준, 굴곡 +)</h2>
+    <div class="row"><span>Hip</span><input type="range" id="j_hip" min="-40" max="70" value="0"><output id="o_hip">0°</output></div>
+    <div class="row"><span>Stifle</span><input type="range" id="j_stifle" min="-25" max="80" value="0"><output id="o_stifle">0°</output></div>
+    <div class="row"><span>Tarsus (hock)</span><input type="range" id="j_hock" min="-35" max="80" value="0"><output id="o_hock">0°</output></div>
+    <div class="row"><span>Digits</span><input type="range" id="j_dig" min="-45" max="50" value="0"><output id="o_dig">0°</output></div>
+    <div class="acts"><button class="btn" id="gait" aria-pressed="false">보행 재생</button><button class="btn" id="poseReset">자세 초기화</button></div>
+  </div>
+
+  <div class="sec"><h2>레이어</h2>
+    <div class="lay" id="layers"></div>
+    <div class="row"><span>근육 불투명도</span><input type="range" id="mOp" min="0.15" max="1" step="0.01" value="1"><output id="o_mOp">100%</output></div>
+    <div class="row"><span>뼈 불투명도</span><input type="range" id="bOp" min="0.15" max="1" step="0.01" value="1"><output id="o_bOp">100%</output></div>
+    <div class="acts"><button class="btn" id="lblT" aria-pressed="true">라벨 켜짐</button><button class="btn" id="showAll">숨긴 구조 모두 표시</button><button class="btn" id="resetAll">전체 초기화</button></div>
+  </div>
+
+  <div class="sec"><h2>구조 목록</h2>
+    <input id="q" type="search" placeholder="검색 (e.g. sciatic, gastrocnemius)" autocomplete="off">
+    <div class="list" id="list"></div>
+  </div>
+  <p class="foot">학습용 단순화 모델입니다. 형태와 위치는 실제 비율을 근사했으며, 일부 근육은 하나로 묶어 표현했습니다 (예: quadriceps 일부, digital flexor tendons).</p>
+</aside>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+if(!window.THREE){$('#load').textContent='3D 라이브러리를 불러오지 못했습니다. 네트워크를 확인하고 새로고침하세요.';throw new Error('no three');}
+const D2R=Math.PI/180, V=(x,y,z)=>new THREE.Vector3(x,y,z), ZREF=V(0,0,1);
+
+/* ---------- skeleton hierarchy (cm; x cranial, y dorsal, z lateral; left limb) ---------- */
+const PIV={P:V(0,0,0),F:V(0,50,0),T:V(6,31,0.5),M:V(-4,13,0.5),D:V(-1.5,2.2,0.5)};
+const PAR={F:'P',T:'F',M:'T',D:'M'};
+const scene=new THREE.Scene(), root=new THREE.Group(); scene.add(root);
+const G={P:new THREE.Group()}; root.add(G.P);
+for(const k of ['F','T','M','D']){const g=new THREE.Group();g.position.copy(PIV[k]).sub(PIV[PAR[k]]);G[PAR[k]].add(g);G[k]=g;}
+const SM={}, PRE={}; for(const k in PIV){SM[k]=new THREE.Matrix4();PRE[k]=new THREE.Matrix4().makeTranslation(-PIV[k].x,-PIV[k].y,-PIV[k].z);}
+function updSM(){root.updateMatrixWorld(true);for(const k in PIV)SM[k].multiplyMatrices(G[k].matrixWorld,PRE[k]);}
+
+/* ---------- renderer ---------- */
+const cv=$('#cv'), stage=$('#stage');
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true,preserveDrawingBuffer:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2)); R.localClippingEnabled=true;
+R.outputEncoding=THREE.sRGBEncoding;
+const cam=new THREE.PerspectiveCamera(32,1,1,800);
+const ctl=new THREE.OrbitControls(cam,cv); ctl.enableDamping=true; ctl.dampingFactor=.09; ctl.target.set(1,29,0); ctl.minDistance=18; ctl.maxDistance=260;
+scene.add(new THREE.HemisphereLight(0xfff6ea,0x2a3a36,.75));
+const key=new THREE.DirectionalLight(0xffffff,.95); key.position.set(40,90,110); scene.add(key);
+const fill=new THREE.DirectionalLight(0xbfe3ff,.35); fill.position.set(-60,20,-80); scene.add(fill);
+const rim=new THREE.DirectionalLight(0xffe2c0,.35); rim.position.set(-30,60,40); scene.add(rim);
+
+/* ---------- materials ---------- */
+const clip=new THREE.Plane(V(0,0,-1),0); let clipOn=false;
+function fiberTex(){const c=document.createElement('canvas');c.width=512;c.height=128;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,512,128);
+  for(let i=0;i<1100;i++){const y=Math.random()*128,l=60+Math.random()*260,s=Math.random()*512;x.strokeStyle=`rgba(60,10,10,${(Math.random()*.16).toFixed(3)})`;x.lineWidth=.4+Math.random()*1.4;x.beginPath();x.moveTo(s,y);x.lineTo(s+l,y+(Math.random()-.5)*1.5);x.stroke();x.beginPath();x.moveTo(s-512,y);x.lineTo(s-512+l,y);x.stroke();}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.encoding=THREE.sRGBEncoding;return t;}
+const FIB=fiberTex();
+const ALLM=[];
+function mkMat(color,cut,o={}){
+  const m=new THREE.MeshStandardMaterial(Object.assign({color:new THREE.Color(color).convertSRGBToLinear(),roughness:.6,metalness:0,side:THREE.DoubleSide},o));
+  m.userData.cut=new THREE.Color(cut); m.userData.base=new THREE.Color(color);
+  m.onBeforeCompile=sh=>{sh.uniforms.uCut={value:m.userData.cut};
+    sh.fragmentShader='uniform vec3 uCut;\n'+sh.fragmentShader.replace('#include <dithering_fragment>','#include <dithering_fragment>\nif(!gl_FrontFacing){gl_FragColor=vec4(uCut*0.92,gl_FragColor.a);}');};
+  m.customProgramCacheKey=()=>'cutcap';
+  ALLM.push(m); return m;}
+
+/* ---------- loft geometry (tube with variable elliptical section) ---------- */
+class Loft{
+  constructor(nS,nR,mat,capS,capE){
+    this.nS=nS;this.nR=nR;const Rr=nR+1,nv=nS*Rr+2;
+    this.pos=new Float32Array(nv*3);this.uv=new Float32Array(nv*2);this.col=new Float32Array(nv*3).fill(1);
+    const idx=[];for(let i=0;i<nS-1;i++)for(let j=0;j<nR;j++){const a=i*Rr+j,b=(i+1)*Rr+j;idx.push(a,b,a+1,b,b+1,a+1);}
+    const s=nS*Rr,e=s+1;if(capS)for(let j=0;j<nR;j++)idx.push(s,j,j+1);
+    if(capE){const o=(nS-1)*Rr;for(let j=0;j<nR;j++)idx.push(e,o+j+1,o+j);}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(this.pos,3));g.setAttribute('uv',new THREE.BufferAttribute(this.uv,2));g.setAttribute('color',new THREE.BufferAttribute(this.col,3));g.setIndex(idx);
+    this.geo=g;this.mesh=new THREE.Mesh(g,mat);this.P=[];this.ts=[];}
+  set(P,rad,ref){
+    const {nS,nR}=this,Rr=nR+1,pos=this.pos,uv=this.uv,T=V(0,0,0),tS=V(0,0,0),L=V(0,0,0);let S=null,len=0;
+    for(let i=0;i<nS;i++){
+      T.subVectors(P[Math.min(nS-1,i+1)],P[Math.max(0,i-1)]);if(T.lengthSq()<1e-10)T.set(0,-1,0);T.normalize();
+      tS.crossVectors(T,ref);
+      if(tS.lengthSq()>.06){tS.normalize();if(S&&tS.dot(S)<0)tS.negate();}
+      else if(S){tS.copy(S).addScaledVector(T,-S.dot(T)).normalize();}
+      else tS.crossVectors(T,V(1,.2,.3)).normalize();
+      S=(S||V(0,0,0)).copy(tS);L.crossVectors(S,T).normalize();
+      if(i>0)len+=P[i].distanceTo(P[i-1]);
+      const r=rad(i),ra=r[0],rb=r[1],p=P[i];
+      for(let j=0;j<=nR;j++){const th=j/nR*Math.PI*2,c=Math.cos(th),sn=Math.sin(th),k=i*Rr+j;
+        pos[k*3]=p.x+S.x*c*ra+L.x*sn*rb;pos[k*3+1]=p.y+S.y*c*ra+L.y*sn*rb;pos[k*3+2]=p.z+S.z*c*ra+L.z*sn*rb;uv[k*2]=len/5;uv[k*2+1]=j/nR;}}
+    const s=nS*Rr;pos[s*3]=P[0].x;pos[s*3+1]=P[0].y;pos[s*3+2]=P[0].z;pos[s*3+3]=P[nS-1].x;pos[s*3+4]=P[nS-1].y;pos[s*3+5]=P[nS-1].z;
+    const g=this.geo;g.attributes.position.needsUpdate=true;g.attributes.uv.needsUpdate=true;g.computeVertexNormals();
+    const n=g.attributes.normal.array;for(let i=0;i<nS;i++){const a=i*Rr*3,b=(i*Rr+nR)*3;for(let q=0;q<3;q++){const m=(n[a+q]+n[b+q])/2;n[a+q]=n[b+q]=m;}}
+    g.computeBoundingSphere();this.P=P;}
+  colors(fn){const {nS,nR}=this,Rr=nR+1,c=this.col;for(let i=0;i<nS;i++){const k=fn(i);for(let j=0;j<=nR;j++){const o=(i*Rr+j)*3;c[o]=k.r;c[o+1]=k.g;c[o+2]=k.b;}}
+    const s=nS*Rr*3,a=fn(0),b=fn(nS-1);c[s]=a.r;c[s+1]=a.g;c[s+2]=a.b;c[s+3]=b.r;c[s+4]=b.g;c[s+5]=b.b;this.geo.attributes.color.needsUpdate=true;}
+}
+const lerpArr=(a,t)=>{if(a.length===1)return a[0];const x=t*(a.length-1),i=Math.min(a.length-2,Math.floor(x));return a[i]+(a[i+1]-a[i])*(x-i);};
+const SPH=new THREE.SphereGeometry(1,28,20);
+
+/* ---------- structure data ---------- */
+const LAYERS=[['bone','뼈 (Bones)','#e9dfc8'],['lig','인대 (Ligaments)','#d9d4c6'],['msup','근육 · 얕은층','#c0483f'],['mdeep','근육 · 깊은층','#93352f'],['mmed','근육 · 안쪽면','#b5574b'],['nerve','신경 (Nerves)','#f0c419'],['vessel','혈관 (Vessels)','#d23b3b'],['soft','림프절 · 발바닥볼','#d9a38a']];
+const LAYON={};LAYERS.forEach(l=>LAYON[l[0]]=true);
+const S=[], BYID={};
+const meta=(o)=>{S.push(o);BYID[o.id]=o;o.hidden=false;return o;};
+
+/* bones: parts are lofts {p:[[x,y,z]..], r:[..], w,t,ref} or balls {b:[x,y,z,rx,ry,rz]} or torus {tor:[x,y,z,R,r]} — world rest coords */
+const BONES=[
+ {id:'ilium',seg:'P',name:'Ilium',lt:'Os ilium',info:{d:'Wing (ala) with iliac crest, tuber coxae and tuber sacrale; body forms the cranial part of the acetabulum.',a:'Origin of gluteus medius/profundus, sartorius, TFL, iliacus, rectus femoris.',note:'Tuber coxae는 체표 촉진 지표. 골반 골절 시 ilial body 골절이 흔함 (좌골신경 근접).'},
+  parts:[{p:[[.8,51,.5],[3.5,52.8,.7],[6,54.2,.7]],r:[1.5,1.1,1.25],t:.8},{p:[[5,53.6,.7],[8.5,56,.5],[12.2,57.8,-.4],[14,57.4,-.8]],r:[1.2,2.4,2.8,1.9],w:1.1,t:.3},{b:[14,55.6,.9,.9,1.1,.7]},{b:[12.6,60.2,-1.4,.9,.7,.6]}]},
+ {id:'ischium',seg:'P',name:'Ischium',lt:'Os ischii',info:{d:'Body caudal to the acetabulum, ischial tuberosity, ischial table and arch.',a:'Origin of biceps femoris, semitendinosus, semimembranosus (ischial tuberosity); adductors (ischial arch).',note:'Ischial tuberosity: hamstring 기시부 — 촉진 가능한 골성 지표.'},
+  parts:[{p:[[-.8,49.6,.4],[-4.5,49,.8],[-8.2,48.4,1.2]],r:[1.2,.9,1],w:1.2,t:.7},{b:[-9.4,48.3,1.4,1.2,1.4,.9]},{p:[[-9.3,47.8,.6],[-9,47,-2.5],[-7.8,46.4,-5.5],[-6.5,46.2,-7]],r:[1,1.3,1.5,1.5],w:1.5,t:.35,ref:[0,1,0]}]},
+ {id:'pubis',seg:'P',name:'Pubis',lt:'Os pubis',info:{d:'Forms the cranial border of the obturator foramen and the cranial part of the pelvic symphysis.',a:'Origin of pectineus (iliopubic eminence), gracilis (symphyseal tendon), adductors.',note:'Obturator foramen을 통해 obturator n.가 내전근으로 감.'},
+  parts:[{p:[[.6,48.6,-.2],[1.6,47.2,-2.5],[1.4,46.2,-5],[.5,45.9,-7]],r:[1.1,.8,.9,1],w:1.1,t:.5,ref:[0,1,0]},{p:[[.8,45.9,-7],[-3,46,-7.2],[-6.8,46.3,-7]],r:[.9,1.2,1.2],w:1.2,t:.5,ref:[0,1,0]},{tor:[0,50,.25,1.95,.42]}]},
+ {id:'femur',seg:'F',name:'Femur',lt:'Os femoris',info:{d:'Head, neck, greater/lesser/third trochanters, shaft, trochlea and condyles.',a:'Hip joint with the acetabulum; femoropatellar and femorotibial joints at the stifle.',note:'Hip dysplasia, Legg–Calvé–Perthes, coxofemoral luxation (craniodorsal 탈구가 가장 흔함).'},
+  parts:[{b:[.1,50.1,-.8,1.55,1.55,1.55]},{p:[[.1,50,-.6],[-.4,49.6,.9],[-.6,49.2,1.6]],r:[1,.85,1.1]},{b:[-1.4,50.9,1.9,1.2,1.4,.9]},
+   {p:[[-.9,50.2,1.5],[.6,46,1.1],[2.6,41,.8],[4.3,36.5,.6],[5.4,33.2,.5]],r:[1.7,1.2,1,1,1.25,1.7],n:30},{b:[-.3,47.5,-.2,.6,.6,.6]},{b:[.4,47,2,.45,.6,.4]},
+   {b:[5.5,31.3,1.4,1.35,1.25,.8]},{b:[5.5,31.3,-.5,1.35,1.25,.8]},{b:[6.7,32.6,.45,.9,1.3,1.4]}]},
+ {id:'fabellae',seg:'F',name:'Fabellae',lt:'Ossa sesamoidea m. gastrocnemii',info:{d:'Two sesamoid bones in the origin tendons of the lateral and medial heads of gastrocnemius, caudal to the femoral condyles.',a:'Act as pulleys for gastrocnemius origin.',note:'방사선에서 fabella 위치 변위는 gastrocnemius 기시부 손상을 시사.'},
+  parts:[{b:[4.1,32.7,1.8,.45,.55,.45]},{b:[4.1,32.7,-.7,.4,.5,.4]}]},
+ {id:'patella',seg:'T',name:'Patella',lt:'Patella',info:{d:'Largest sesamoid bone, in the tendon of insertion of quadriceps femoris; glides in the femoral trochlea.',a:'Increases mechanical advantage of quadriceps; patellar ligament continues to the tibial tuberosity.',note:'Medial patellar luxation (MPL): 소형견에서 흔함 — sulcoplasty, tibial tuberosity transposition.'},
+  parts:[{b:[7.9,33.1,.5,.55,1,.7]}]},
+ {id:'tibia',seg:'T',name:'Tibia',lt:'Tibia',info:{d:'Condyles with tibial plateau, tibial tuberosity and cranial border (crest), shaft, medial malleolus and cochlea.',a:'Stifle (femorotibial) and tarsocrural joints.',note:'TPLO: tibial plateau angle을 줄여 CrCL 결손 시 cranial tibial thrust를 상쇄.'},
+  parts:[{b:[5.6,29.9,1.3,1.4,.9,.8]},{b:[5.6,29.9,-.5,1.4,.9,.8]},{b:[7.2,28.6,.5,.7,.8,.6]},{p:[[7.2,28.6,.5],[6.3,26,.5],[5,23.5,.45]],r:[.6,.45,.2],t:.5},
+   {p:[[5.4,29.4,.4],[3.6,26,.4],[1,21.2,.4],[-1.6,16.6,.4],[-3.4,13.9,.4]],r:[1.5,1.1,.85,.85,1,1.3],n:30},{b:[-3.7,13.5,-.6,.6,.7,.5]}]},
+ {id:'fibula',seg:'T',name:'Fibula',lt:'Fibula',info:{d:'Slender bone lateral to the tibia: head proximally, lateral malleolus distally.',a:'Origin of fibularis longus, lateral digital flexor; attachment of lateral collateral ligament.',note:'Lateral malleolus는 체표 촉진 가능.'},
+  parts:[{p:[[4.4,29.3,1.9],[2,25,1.75],[-.5,20.3,1.6],[-2.6,16.2,1.55],[-3.9,13.7,1.6]],r:[.5,.3,.25,.3,.55],n:24}]},
+ {id:'talus',seg:'M',name:'Talus',lt:'Talus',info:{d:'Trochlea articulates with the tibial cochlea at the tarsocrural joint.',a:'Main weight-bearing articulation of the hock.',note:'Talus OCD (osteochondritis dissecans)는 Labrador·Rottweiler에서 보고됨.'},
+  parts:[{b:[-3.8,12.3,.4,1,.9,1.1]}]},
+ {id:'calcaneus',seg:'M',name:'Calcaneus',lt:'Calcaneus (tuber calcanei)',info:{d:'Projects caudoproximally as the calcanean tuber — the lever arm of the hock.',a:'Insertion of the common calcanean tendon (gastrocnemius, SDF cap, biceps/semitendinosus/gracilis tarsal tendons).',note:'Calcanean tendon 단열 → hock가 내려앉는 plantigrade stance.'},
+  parts:[{p:[[-3.6,10.4,1],[-5.4,12,1.1],[-7.2,14,1],[-8.3,15.4,.9]],r:[1,.75,.65,.8]},{b:[-8.4,15.6,.9,.75,.75,.7]}]},
+ {id:'tarsals',seg:'M',name:'Tarsal bones',lt:'Os tarsi centrale, ossa tarsalia I–IV',info:{d:'Central tarsal bone and tarsal bones I–IV, distal to talus and calcaneus.',a:'Intertarsal and tarsometatarsal joints (low motion).',note:'Racing greyhound에서 central tarsal bone 골절이 특징적.'},
+  parts:[{p:[[-3.6,11.3,.4],[-3.4,8.6,.4]],r:[1.15,1.1],t:1.3}]},
+ {id:'metatarsals',seg:'M',name:'Metatarsal bones II–V',lt:'Ossa metatarsalia II–V',info:{d:'Four main metatarsals; MT I is vestigial or absent (dewclaw if present).',a:'Insertion of tibialis cranialis (MT I–II), fibularis longus (plantar).',note:'Hindlimb dewclaw (MT I/digit I)는 견종에 따라 존재.'},
+  parts:[-.9,-.15,.65,1.4].map((z,i)=>({p:[[-3.3,8.3,z*.9],[-2.6,5.2,z],[-1.8,2.6,z*1.1]],r:[.38,.26,.42],n:14}))},
+ {id:'phalanges',seg:'D',name:'Phalanges & claws',lt:'Phalanges digitorum II–V',info:{d:'Proximal, middle and distal phalanges of digits II–V; the distal phalanx carries the claw (unguicular process).',a:'Insertion of SDF (middle phalanges), DDF (distal phalanges), long digital extensor (distal phalanges, extensor process).',note:'Digit III·IV가 가장 길고 체중 대부분을 지지.'},
+  parts:[[-1.35,.75],[-.25,1],[.85,1],[1.95,.75]].flatMap(([z,s])=>{const o=(1-s)*-1.6;return[{p:[[-1.6,2.1,z*.9],[.1*s+o*.3,1.35,z]],r:[.34,.25,.3],n:10},{p:[[.3*s+o*.3,1.28,z],[1.5*s+o*.4,1.05,z]],r:[.28,.2,.25],n:8},{p:[[1.7*s+o*.4,1,z],[2.6*s+o*.5,.75,z],[3.2*s+o*.5,.35,z]],r:[.24,.2,.04],n:10}]})}
+];
+
+const LIGS_STATIC=[
+ {id:'patlig',seg:'T',name:'Patellar ligament',lt:'Lig. patellae',info:{o:'Patella (apex)',i:'Tibial tuberosity',a:'Transmits quadriceps pull to the tibia (stifle extension).',note:'Patellar reflex: 이 인대를 두드려 femoral n.–L4~L6 분절 평가.'},
+  parts:[{p:[[8.1,32.2,.5],[8,30.3,.5],[7.5,28.9,.5]],r:[.35],w:1.3,t:.6}]}];
+const SOFT=[
+ {id:'popln',seg:'F',name:'Popliteal lymph node',lt:'Ln. popliteus',info:{d:'Lies in the fat of the popliteal fossa between biceps femoris and semitendinosus, caudal to the stifle.',a:'Drains lymph from the limb distal to the node.',note:'신체검사 시 촉진하는 표재 림프절 — 림프종 등에서 종대.'},parts:[{b:[-3.2,33.6,2.8,.75,.5,.45]}]},
+ {id:'pads',seg:'D',name:'Metatarsal & digital pads',lt:'Torus metatarsalis, tori digitales',info:{d:'Thick keratinised cushions under the metatarsophalangeal and distal interphalangeal joints.',a:'Shock absorption and traction.',note:'Pododermatitis·열상 평가 부위.'},
+  parts:[{b:[-.6,.75,.3,1.4,.55,1.6]},...[-1.35,-.25,.85,1.95].map((z,i)=>({b:[(i==0||i==3)?1.1:1.7,.38,z,.6,.38,.55]}))]}
+];
+
+/* dynamic structures (cross joints, recomputed every pose). path: [seg,x,y,z] world-rest coords */
+const MUS=[
+ ['gsup','Gluteus superficialis','M. gluteus superficialis','msup',[['P',-4,57,2.8],['P',-3.2,54.5,3.6],['F',-.8,49,3.1],['F',.3,47,2.4]],{r:1.3,w:2,th:.45,a:.02,b:.78,act:[-.5,0,0,0]},
+   {o:'Sacrum, Cd1 & sacrotuberous lig. (not shown)',i:'Third trochanter',a:'Hip extension, abduction',n:'Caudal gluteal n.'}],
+ ['gmed','Gluteus medius','M. gluteus medius','msup',[['P',11.5,57.6,2],['P',6.5,56.2,3],['F',-.4,52,2.8],['F',-1.3,51.4,2.2]],{r:2.4,w:1.6,th:.7,a:0,b:.85,act:[-.6,0,0,0]},
+   {o:'Gluteal surface & crest of ilium',i:'Greater trochanter',a:'Hip extension, abduction, medial rotation',n:'Cranial gluteal n.',note:'고관절 신전의 주동근. Craniodorsal 접근 시 trochanteric osteotomy로 함께 젖힘.'}],
+ ['gprof','Gluteus profundus','M. gluteus profundus','mdeep',[['P',4,52.6,1.7],['P',1.6,52,2.1],['F',-.2,51.1,2.1]],{r:1,w:1.6,th:.5,a:0,b:.8,act:[0,0,0,0]},
+   {o:'Body of ilium, ischiatic spine',i:'Greater trochanter (cranial)',a:'Hip abduction, medial rotation (no sagittal action)',n:'Cranial gluteal n.'}],
+ ['tfl','Tensor fasciae latae','M. tensor fasciae latae','msup',[['P',14,55.3,2.8],['F',10,47,3.4],['F',8.2,39.5,3.6],['T',8,34.2,2]],{r:1.4,tr:.3,w:2.2,th:.4,a:0,b:.45,act:[.6,-.4,0,0]},
+   {o:'Tuber coxae, ventral iliac spine',i:'Fascia lata → lateral femoral fascia, patella',a:'Hip flexion, stifle extension, tenses fascia lata',n:'Cranial gluteal n.'}],
+ ['sarcr','Sartorius (cranial part)','M. sartorius, pars cranialis','msup',[['P',13.4,58.3,1.2],['F',10.8,48,1.2],['F',9.4,40,1],['T',8.4,33.6,.3]],{r:1.1,tr:.3,w:1.5,th:.6,a:0,b:.95,act:[.8,-.3,0,0]},
+   {o:'Iliac crest, thoracolumbar fascia',i:'Patella (with rectus femoris)',a:'Hip flexion, stifle extension',n:'Femoral n. (saphenous n.)'}],
+ ['sarcd','Sartorius (caudal part)','M. sartorius, pars caudalis','mmed',[['P',14,55,-.6],['F',9.6,46,-2],['F',6.6,38,-2.8],['T',6.6,29.2,-1.7],['T',6.8,27.8,-.8]],{r:1,tr:.25,w:1.5,th:.55,a:0,b:.85,act:[.8,.4,0,0]},
+   {o:'Cranial ventral iliac spine',i:'Cranial border of tibia (medial)',a:'Hip flexion, stifle flexion, adduction',n:'Femoral n. (saphenous n.)'}],
+ ['bic','Biceps femoris','M. biceps femoris','msup',[['P',-9.4,48.6,2.7],['F',-6.4,44,4.7],['F',-2.2,38.5,5.1],['F',2.2,33.2,4.4],['T',5.4,27.6,3.1]],{r:2,tr:.35,w:2.2,th:.36,a:.02,b:.97,act:[-.7,-.15,-.3,0]},
+   {o:'Ischial tuberosity, sacrotuberous lig.',i:'Fascia lata, patellar lig., tibial crest (crural fascia); calcanean tuber via tarsal tendon',a:'Hip extension; stifle extension (cranial) / flexion (caudal); hock extension',n:'Sciatic n. (cranial part also caudal gluteal n.)',note:'외측 대퇴 대부분을 덮음. 대퇴골 lateral approach는 biceps 두측 경계를 따라 fascia lata 절개 후 biceps를 후방으로 젖힘.'}],
+ ['st','Semitendinosus','M. semitendinosus','msup',[['P',-10,48,1.9],['F',-9.4,42,2.1],['F',-6.8,35,1.3],['T',-3,29.2,0],['T',1.5,26.2,-1],['T',3.6,25.5,-1.2]],{r:1.5,tr:.3,w:1.25,th:1,a:0,b:.72,act:[-.6,.6,-.2,0]},
+   {o:'Ischial tuberosity',i:'Medial tibia (cranial border); calcanean tuber via common calcanean tendon',a:'Hip extension, stifle flexion, hock extension',n:'Sciatic n.',note:'후대퇴 근육주사 시 좌골신경 손상 주의.'}],
+ ['sm','Semimembranosus','M. semimembranosus','mmed',[['P',-9.2,47.6,.2],['F',-7.8,42,-.6],['F',-3.4,36,-1.3],['F',3.4,32.4,-1.5],['T',4.7,29.6,-1.2]],{r:1.7,tr:.35,w:1.35,th:1,a:0,b:.85,act:[-.7,.1,0,0]},
+   {o:'Ischial tuberosity (ventral)',i:'Medial femoral condyle (cranial belly); medial tibial condyle (caudal belly)',a:'Hip extension; stifle extension or flexion depending on position',n:'Sciatic n.'}],
+ ['grac','Gracilis','M. gracilis','mmed',[['P',-3,45.9,-6.6],['F',-2.2,40,-5.2],['F',.8,33.2,-3.8],['T',3,28,-2.6],['T',4.6,25.5,-1.5]],{r:1.5,tr:.25,w:2.3,th:.38,a:0,b:.85,act:[-.3,.4,-.1,0]},
+   {o:'Pelvic symphysis (symphyseal tendon)',i:'Cranial border of tibia; calcanean tuber via common calcanean tendon',a:'Limb adduction, hip extension, stifle flexion, hock extension',n:'Obturator n.',note:'Gracilis contracture: 작업견(German Shepherd 등)에서 특징적 보행 이상.'}],
+ ['add','Adductor magnus et brevis','M. adductor magnus et brevis','mmed',[['P',-3.6,46.2,-5.6],['F',-1.9,42,-2.6],['F',1.4,37.6,-.7],['F',3.1,35,-.2]],{r:1.7,tr:.4,w:1.5,th:.85,a:0,b:.9,act:[-.2,0,0,0]},
+   {o:'Pelvic symphysis, ischial arch',i:'Caudal femur (lateral lip of facies aspera)',a:'Limb adduction, hip extension',n:'Obturator n.'}],
+ ['pect','Pectineus','M. pectineus','mmed',[['P',2.2,46.7,-3.3],['F',3.4,40,-2.3],['F',4.3,34.8,-1.1]],{r:.8,tr:.2,w:1,th:1,a:0,b:.6,act:[0,0,0,0]},
+   {o:'Iliopubic eminence, pecten ossis pubis',i:'Distal medial lip of caudal femur',a:'Limb adduction (no sagittal action)',n:'Obturator n.',note:'과거 hip dysplasia 통증 완화 목적으로 pectineal myotomy를 시행.'}],
+ ['ilps','Iliopsoas','M. iliopsoas','mmed',[['P',9.2,55,-4],['P',5.2,50.2,-2.6],['F',.6,47.2,-.9],['F',-.3,47.4,-.3]],{r:1.4,tr:.3,w:1.15,th:1,a:0,b:.85,act:[.9,0,0,0]},
+   {o:'Psoas major: L2–L7 (not shown); iliacus: ventral ilium',i:'Lesser trochanter',a:'Hip flexion',n:'Ventral branches of lumbar nn., femoral n.',note:'Iliopsoas strain: 스포츠견 hip 신전·외전 시 통증.'}],
+ ['rf','Rectus femoris','M. rectus femoris (quadriceps)','mdeep',[['P',5.6,50.6,.9],['F',7.6,46,1.6],['F',8.9,38,1.4],['T',8.4,34.1,.6],['T',7.9,33.4,.5]],{r:1.4,tr:.3,w:1,th:1,a:.02,b:.8,act:[.5,-.7,0,0]},
+   {o:'Ilium, just cranial to the acetabulum',i:'Tibial tuberosity via patella & patellar lig.',a:'Hip flexion, stifle extension',n:'Femoral n.',note:'Quadriceps 중 유일하게 고관절을 넘는 두. Femoral n. 마비 시 체중 지지 불가.'}],
+ ['vl','Vastus lateralis','M. vastus lateralis (quadriceps)','mdeep',[['F',.4,48.6,2.4],['F',4.4,42,3.2],['F',7.5,36,2.5],['T',7.9,33.6,1.2]],{r:1.7,tr:.35,w:1.25,th:.8,a:0,b:.85,act:[0,-.7,0,0]},
+   {o:'Proximal lateral femur',i:'Tibial tuberosity via patella & patellar lig.',a:'Stifle extension',n:'Femoral n.',note:'Quadriceps contracture: 어린 개 대퇴골 골절 후 고정 시 발생 가능.'}],
+ ['vm','Vastus medialis','M. vastus medialis (quadriceps)','mmed',[['F',.9,48,-1.3],['F',4,41,-2.1],['F',7,36,-1.5],['T',7.9,33.4,-.2]],{r:1.4,tr:.3,w:1.2,th:.8,a:0,b:.85,act:[0,-.6,0,0]},
+   {o:'Proximal medial femur',i:'Tibial tuberosity via patella & patellar lig.',a:'Stifle extension',n:'Femoral n.'}],
+ ['gasl','Gastrocnemius (lateral head)','M. gastrocnemius, caput laterale','msup',[['F',4,32.9,2],['T',1.4,28,2.3],['T',-1.6,23,1.9],['T',-5.6,18,1.3],['M',-8.1,15.7,1.1]],{r:1.5,tr:.42,w:1,th:1,a:.04,b:.55,act:[0,.2,-.8,0]},
+   {o:'Lateral supracondylar tuberosity of femur (lateral fabella)',i:'Calcanean tuber (common calcanean tendon)',a:'Hock extension, stifle flexion',n:'Tibial n.',note:'Common calcanean (Achilles) tendon 손상 → plantigrade stance, 발가락 굴곡(crab claw).'}],
+ ['gasm','Gastrocnemius (medial head)','M. gastrocnemius, caput mediale','mmed',[['F',4,32.9,-.9],['T',1.3,28,-1.1],['T',-1.8,23,-.6],['T',-5.6,18,.3],['M',-8.1,15.7,.7]],{r:1.5,tr:.42,w:1,th:1,a:.04,b:.55,act:[0,.2,-.8,0]},
+   {o:'Medial supracondylar tuberosity of femur (medial fabella)',i:'Calcanean tuber (common calcanean tendon)',a:'Hock extension, stifle flexion',n:'Tibial n.'}],
+ ['sdf','Superficial digital flexor','M. flexor digitorum superficialis','mdeep',[['F',4.2,32.4,1.2],['T',.8,27,.6],['T',-3.8,20,.6],['M',-8.8,15.9,.9],['M',-7.2,11.4,.6],['M',-4.8,6,.5],['M',-2.4,2,.4],['D',-.2,.9,.4],['D',1.1,.75,.4]],{r:1.1,tr:.22,w:1,th:1,a:.03,b:.33,act:[0,.1,-.4,.6]},
+   {o:'Lateral supracondylar tuberosity of femur',i:'Caps the calcanean tuber; bases of middle phalanges II–V',a:'Digit flexion, hock extension',n:'Tibial n.',note:'Tendon이 calcaneal tuber에서 내측 탈구되는 SDF luxation (Shetland sheepdog 등).'}],
+ ['popl','Popliteus','M. popliteus','mdeep',[['F',5,31.4,2],['T',4,29.2,.5],['T',3,27.4,-.8]],{r:.6,tr:.2,w:1.2,th:.8,a:.1,b:1,act:[0,.4,0,0]},
+   {o:'Lateral femoral condyle (popliteal fossa)',i:'Proximal caudomedial tibia',a:'Stifle flexion, medial rotation of the leg',n:'Tibial n.'}],
+ ['ddf','Deep digital flexor','M. flexor digitorum profundus (lat. + med. digital flexors)','mdeep',[['T',3.6,28.5,1.4],['T',.5,23,.8],['T',-3.2,16,.4],['M',-4.7,12,0],['M',-4.4,7,.2],['M',-2.6,2,.3],['D',.3,.6,.3],['D',2.4,.6,.3]],{r:1.1,tr:.2,w:1,th:1,a:0,b:.3,act:[0,0,-.2,.8]},
+   {o:'Caudal tibia & fibula (proximal)',i:'Distal phalanges II–V (flexor tubercle)',a:'Digit flexion, hock extension',n:'Tibial n.'}],
+ ['tcr','Tibialis cranialis','M. tibialis cranialis','msup',[['T',6.7,28,1.1],['T',5.1,23,1.9],['T',1.6,17,1.5],['T',-2,13.9,.4],['M',-2.5,11,-.2],['M',-3,8.2,-.8]],{r:1.2,tr:.25,w:1,th:1,a:0,b:.6,act:[0,0,.8,0]},
+   {o:'Cranial border & extensor groove margin of tibia',i:'Proximal MT I–II (plantar/medial)',a:'Hock flexion, supination of paw',n:'Common fibular (peroneal) n.',note:'Withdrawal reflex에서 hock 굴곡 담당 — fibular n. 기능 평가.'}],
+ ['lde','Long digital extensor','M. extensor digitorum longus','mdeep',[['F',6.3,31.2,1.6],['T',6.3,27,1.5],['T',3.6,21,1.3],['T',-1.5,14.1,.8],['M',-2.3,10.5,.6],['M',-1.4,6,.5],['M',-.6,3,.4],['D',1.2,2,.4],['D',2.8,1.4,.4]],{r:.8,tr:.18,w:1,th:1,a:.05,b:.45,act:[0,0,.4,-.8]},
+   {o:'Extensor fossa of femur (lateral condyle)',i:'Extensor processes of distal phalanges II–V',a:'Digit extension, hock flexion',n:'Common fibular n. (deep fibular n.)',note:'기시 tendon이 stifle 관절낭 안을 지나 extensor groove로 — avulsion은 어린 대형견에서 보고됨.'}],
+ ['fibl','Fibularis longus','M. fibularis (peroneus) longus','msup',[['T',4.7,29,2.4],['T',2.1,23,2.4],['T',-2.4,15.5,2.1],['M',-4.2,11,1.9],['M',-3.6,8,1]],{r:.8,tr:.18,w:1,th:1,a:0,b:.45,act:[0,0,.4,0]},
+   {o:'Lateral tibial condyle, fibular head, lateral collateral lig.',i:'Plantar base of MT and tarsal IV',a:'Hock flexion, pronation of paw',n:'Common fibular n.'}]
+];
+const LIGS=[
+ ['crcl','Cranial cruciate ligament','Lig. cruciatum craniale',[['F',4.9,31.4,.55],['T',6.4,30.2,.35]],{r:.22,w:1.4,th:.8},
+   {o:'Caudomedial lateral femoral condyle (intercondylar fossa)',i:'Cranial intercondyloid area of tibia',a:'Prevents cranial tibial translation, hyperextension and internal rotation',note:'CrCL 단열: 개 후지 파행의 대표 원인. Cranial drawer / tibial compression test. 단면(Sagittal)이나 뼈 불투명도를 낮춰 관찰.'}],
+ ['cacl','Caudal cruciate ligament','Lig. cruciatum caudale',[['F',6,31.5,.32],['T',4.6,29.8,.45]],{r:.24,w:1.4,th:.8},
+   {o:'Lateral surface of medial femoral condyle',i:'Popliteal notch of tibia',a:'Prevents caudal tibial translation',note:'CrCL과 교차(cruciate). 단독 손상은 드묾.'}],
+ ['lcl','Lateral collateral ligament','Lig. collaterale laterale',[['F',5.6,31.7,2.25],['T',4.4,29.2,2.4]],{r:.2,w:1.6,th:.6},
+   {o:'Lateral femoral epicondyle',i:'Fibular head',a:'Resists varus (medial angulation) of the stifle'}],
+ ['mcl','Medial collateral ligament','Lig. collaterale mediale',[['F',5.6,31.7,-1.35],['T',5,28.3,-1.1]],{r:.2,w:1.6,th:.6},
+   {o:'Medial femoral epicondyle',i:'Medial proximal tibia',a:'Resists valgus (lateral angulation) of the stifle'}]
+];
+const NERVES=[
+ ['sci','Sciatic nerve','N. ischiadicus (L6–S2)',[['P',-1.6,55.6,.8],['P',-3.6,52,1.9],['F',-4.6,47.5,2.7],['F',-5,42,2.9],['F',-3.3,36,2.5],['F',-1.6,34,2.2]],{r:.36},
+   {d:'Leaves the pelvis through the greater ischiatic notch, passes caudal to the hip joint between greater trochanter and ischial tuberosity, runs deep to biceps femoris.',a:'Hamstrings; branches into common fibular and tibial nn.',note:'대퇴골 골절 IM pin, 후대퇴 근육주사, 골반 골절 시 손상 위험. 손상 → stifle 굴곡·hock 이하 기능 소실, knuckling.'}],
+ ['cfib','Common fibular nerve','N. fibularis communis',[['F',-1.6,34,2.2],['T',1.1,30.2,3.3],['T',3.6,27.6,2.9],['T',4.3,25,2.1],['T',2.6,20,1.9]],{r:.21},
+   {d:'Crosses the lateral head of gastrocnemius superficially, then dives between fibularis longus and the lateral digital flexor.',a:'Flexors of hock and extensors of digits (tibialis cranialis, long digital extensor, fibularis longus); dorsal paw skin.',note:'Stifle 외측에서 표재 — 압박 손상 시 발등 knuckling, 발등 감각 소실.'}],
+ ['tib','Tibial nerve','N. tibialis',[['F',-1.6,34,2.2],['T',1,29.5,.6],['T',-1.5,23,.4],['T',-5.1,16.5,.2],['M',-5.6,12.5,0]],{r:.22},
+   {d:'Passes between the heads of gastrocnemius and runs caudally along the crus, medial to the calcanean tendon.',a:'Hock extensors and digital flexors (gastrocnemius, SDF, DDF, popliteus); plantar paw skin.',note:'손상 → hock 신전 불가로 plantigrade stance.'}],
+ ['fem','Femoral nerve','N. femoralis (L4–L6)',[['P',6.6,53,-3.1],['P',4,49.5,-2.3],['F',4,45,-1.6],['F',5.6,42.5,-.5]],{r:.26},
+   {d:'Runs within iliopsoas, enters the femoral triangle and branches into quadriceps; gives off the saphenous n.',a:'Quadriceps femoris (stifle extension); sartorius via saphenous n.',note:'Patellar reflex 소실·체중 지지 불가 시 의심.'}],
+ ['saph','Saphenous nerve','N. saphenus',[['F',4,45,-1.6],['F',4.7,38,-2.9],['T',5,29.5,-2.3],['T',2,22,-1.8],['T',-1.5,16,-1.2]],{r:.12},
+   {d:'Branch of femoral n.; accompanies the saphenous artery on the medial limb.',a:'Sartorius (muscular branch); skin of medial thigh, crus and paw.',note:'Withdrawal reflex 시 내측 발가락 자극은 saphenous n. 감각 경로.'}],
+ ['obt','Obturator nerve','N. obturatorius (L4–L6)',[['P',-1.4,47.4,-3.6],['P',-1.2,45.6,-3.4],['F',-.8,43,-3.3],['F',.6,40.5,-2.5]],{r:.16},
+   {d:'Passes through the obturator foramen to the medial thigh.',a:'Adductors: gracilis, pectineus, adductor, external obturator.',note:'대동물(소) 분만 시 손상으로 splay-leg; 개에서는 단독 손상 드묾.'}]
+];
+const VESS=[
+ ['fema','Femoral artery','A. femoralis','art',[['P',5.6,49,-3.6],['F',3.6,44.5,-2.9],['F',3,39,-2.5],['F',1.4,35,-1.1],['T',2,29.5,.4],['T',-.4,25,.2]],{r:.28},
+   {d:'Continuation of the external iliac a.; lies superficially in the femoral triangle (between sartorius and pectineus), continues as the popliteal a.',a:'Supplies thigh, stifle and crus.',note:'Femoral triangle에서 맥박 촉진 (pulse 평가 표준 부위).'}],
+ ['femv','Femoral vein','V. femoralis','vein',[['P',5,48.8,-3.9],['F',3,44.4,-3.2],['F',2.4,39,-2.8],['F',.8,35,-1.4],['T',1.4,29.5,.2],['T',-1,25,0]],{r:.32},
+   {d:'Accompanies the femoral artery caudally in the femoral triangle.',a:'Drains the pelvic limb to the external iliac v.'}],
+ ['sapa','Saphenous artery (medial)','A. saphena','art',[['F',3.4,41,-2.6],['F',3.3,36,-3.6],['T',1.9,28,-2.6],['T',-1.5,22,-1.6],['T',-3.9,15.5,-.9],['M',-4.4,11,-.6]],{r:.13},
+   {d:'Branches from the femoral a. in the distal thigh, runs on the medial crus with the medial saphenous v. and saphenous n.',a:'Major supply to the paw (dorsal & plantar branches).',note:'고양이에서 medial saphenous v.가 채혈·카테터 부위로 흔히 사용.'}],
+ ['msv','Medial saphenous vein','V. saphena medialis','vein',[['F',2.7,41,-2.9],['F',2.6,36,-3.9],['T',1.3,28,-2.9],['T',-2,22,-1.9],['T',-4.3,15.6,-1.2],['M',-4.8,11,-.8]],{r:.17},
+   {d:'Superficial on the medial crus and thigh, joining the femoral v.',a:'Drains the medial limb.',note:'고양이 채혈·IV catheter 부위.'}],
+ ['lsv','Lateral saphenous vein','V. saphena lateralis','vein',[['M',-2.9,9.5,2],['T',-2.6,14.5,2.4],['T',-4.3,18.5,2.9],['T',-5.4,22,3.7],['T',-4,26.5,4],['F',-2.2,32.6,3.5]],{r:.2},
+   {d:'Crosses the lateral surface of the distal crus obliquely (craniodistal → caudoproximal) and joins the distal caudal femoral v. in the popliteal region.',a:'Drains the lateral crus and paw.',note:'개에서 채혈·IV catheter 대표 부위 — 원위 하퇴 외측, hock 근위에서 압박해 노출.'}]
+];
+
+/* ---------- build ---------- */
+const BONE_COL=0xe6dcc4, BONE_CUT=0xc49d6b;
+function addStatic(d,kind,layer,col,cut){
+  const mat=mkMat(col,cut,{roughness:kind==='bone'?.55:.65});
+  const o=meta({id:d.id,name:d.name,lt:d.lt,info:d.info,kind,layer,seg:d.seg,mat,meshes:[],dyn:false});
+  const grp=new THREE.Group();G[d.seg].add(grp);const off=PIV[d.seg];o.grp=grp;
+  let sum=V(0,0,0),cnt=0;
+  for(const p of d.parts){
+    if(p.b){const m=new THREE.Mesh(SPH,mat);m.position.set(p.b[0]-off.x,p.b[1]-off.y,p.b[2]-off.z);m.scale.set(p.b[3],p.b[4],p.b[5]);grp.add(m);o.meshes.push(m);sum.add(m.position);cnt++;}
+    else if(p.tor){const m=new THREE.Mesh(new THREE.TorusGeometry(p.tor[3],p.tor[4],12,40),mat);m.position.set(p.tor[0]-off.x,p.tor[1]-off.y,p.tor[2]-off.z);grp.add(m);o.meshes.push(m);}
+    else{const pts=p.p.map(a=>V(a[0]-off.x,a[1]-off.y,a[2]-off.z)),c=new THREE.CatmullRomCurve3(pts,false,'centripetal'),n=p.n||18,P=[];
+      for(let i=0;i<n;i++)P.push(c.getPointAt(i/(n-1)));
+      const lf=new Loft(n,16,mat,true,true);lf.set(P,i=>{const r=lerpArr(p.r,i/(n-1));return[r*(p.w||1),r*(p.t||1)];},p.ref?V(...p.ref):ZREF);
+      grp.add(lf.mesh);o.meshes.push(lf.mesh);P.forEach(q=>{sum.add(q);cnt++;});}
+  }
+  o.anchorL=sum.multiplyScalar(1/Math.max(1,cnt));
+  if(d.id==='femur')o.anchorL.set(3,-10,1.5);
+  if(d.id==='tibia')o.anchorL.set(-2.5,-7,.5);
+  o.meshes.forEach(m=>m.userData.sid=o.id);return o;}
+BONES.forEach(b=>addStatic(b,'bone','bone',BONE_COL,BONE_CUT));
+LIGS_STATIC.forEach(b=>addStatic(b,'lig','lig',0xe8e2d2,0xcfc5ad));
+SOFT.forEach(b=>addStatic(b,'soft','soft',b.id==='pads'?0x5b4a45:0xd9a38a,b.id==='pads'?0x3a2c28:0xb5806a));
+
+const NSD=26, dynList=[];
+function addDyn(id,name,lt,kind,layer,path,opt,info,col,cut,tcol){
+  const mat=mkMat(0xffffff,cut,{vertexColors:true,map:kind==='mus'?FIB:null,roughness:kind==='mus'?.58:.45});
+  const nr=kind==='mus'?18:(kind==='lig'?12:10);
+  const o=meta({id,name,lt,info,kind,layer,path,opt,mat,meshes:[],dyn:true,col:new THREE.Color(col).convertSRGBToLinear(),tcol:new THREE.Color(tcol||col).convertSRGBToLinear(),
+    cut:null,refl:0,reflT:0,act:0,actT:0,rv:V(0,0,0),rc:.5,dirty:true,anchor:V(0,0,0),
+    out:layer==='mmed'?V(0,0,-1):V(0,0,1)});
+  o.lofts=[new Loft(NSD,nr,mat,true,false),new Loft(NSD,nr,mat,false,true)];
+  o.lofts.forEach(l=>{root.add(l.mesh);l.mesh.userData.sid=id;o.meshes.push(l.mesh);});
+  dynList.push(o);return o;}
+const MCOL={msup:0xbd463d,mdeep:0x9a3832,mmed:0xb0503f};
+MUS.forEach(m=>addDyn(m[0],m[1],m[2],'mus',m[3],m[4],m[5],m[6],MCOL[m[3]],0x7a1f1a,0xe9e3d6));
+LIGS.forEach(m=>addDyn(m[0],m[1],m[2],'lig','lig',m[3],m[4],m[5],0xece6d6,0xc8bea6));
+NERVES.forEach(m=>addDyn(m[0],m[1],m[2],'nerve','nerve',m[3],m[4],m[5],0xf0c419,0xc79500));
+VESS.forEach(m=>addDyn(m[0],m[1],m[2],'vessel','vessel',m[4],m[5],m[6],m[3]==='art'?0xd23b3b:0x3f5fb5,m[3]==='art'?0x7d1515:0x21336a));
+
+/* profile & update */
+function belly(o,t){const {a=0,b=1}=o.opt;if(t<=a||t>=b)return 0;return Math.pow(Math.sin(Math.PI*(t-a)/(b-a)),.6);}
+function prof(o,t){const op=o.opt;
+  if(o.kind!=='mus'){const r=op.r;return[r*(op.w||1),r*(op.th||1)];}
+  const f=belly(o,t),R=op.r*(1+.3*o.act),tr=op.tr||.3;return[tr+(R*op.w-tr)*f,tr+(R*op.th-tr)*f];}
+const TMP=new THREE.Color();
+function retW(t,rc){const g=x=>Math.exp(-Math.pow((x-rc)/.24,2))*Math.pow(Math.sin(Math.PI*x),.7);return Math.min(1,g(t)/(g(rc)+1e-3));}
+const QT=new THREE.Quaternion();
+function updDyn(o){
+  const cp=o.path.map(a=>V(a[1],a[2],a[3]).applyMatrix4(SM[a[0]]));
+  const cv=new THREE.CatmullRomCurve3(cp,false,'centripetal');cv.arcLengthDivisions=140;
+  const c=o.cut==null?.5:o.cut,g=o.cut==null?0:.018,H=[[0,c-g],[c+g,1]];
+  const tgt=o.kind==='mus'?((o.opt.a||0)+(o.opt.b||1))/2:.5;let best=1e9;
+  const hasR=o.rv.lengthSq()>1e-6;
+  for(let h=0;h<2;h++){const [t0,t1]=H[h],P=[],ts=[];
+    for(let k=0;k<NSD;k++){const t=t0+(t1-t0)*k/(NSD-1);ts.push(t);const p=cv.getPointAt(Math.min(1,Math.max(0,t)));if(hasR)p.addScaledVector(o.rv,retW(t,o.rc));P.push(p);}
+    if(o.refl>.001){const piv=(h?P[NSD-1]:P[0]).clone(),dir=(h?P[0]:P[NSD-1]).clone().sub(piv),ax=dir.clone().cross(o.out);
+      if(ax.lengthSq()<1e-6)ax.set(0,1,0);ax.normalize();QT.setFromAxisAngle(ax,o.refl*2.4);for(const p of P)p.sub(piv).applyQuaternion(QT).add(piv);}
+    const lf=o.lofts[h];lf.ts=ts;lf.set(P,k=>prof(o,ts[k]),ZREF);
+    lf.colors(k=>{const f=o.kind==='mus'?Math.pow(belly(o,ts[k]),.45):1;return TMP.copy(o.tcol).lerp(o.col,f);});
+    ts.forEach((t,k)=>{const d=Math.abs(t-tgt);if(d<best){best=d;o.anchor.copy(P[k]);}});}
+  o.dirty=false;}
+
+/* ---------- pose ---------- */
+const J=['hip','stifle','hock','dig'], LIM={hip:[-40,70],stifle:[-25,80],hock:[-35,80],dig:[-45,50]};
+const pose={hip:0,stifle:0,hock:0,dig:0}, slid={hip:0,stifle:0,hock:0,dig:0}, cur={hip:0,stifle:0,hock:0,dig:0};
+let gaitOn=false,gph=0,poseDirty=true;
+function applyPose(){G.F.rotation.z=cur.hip*D2R;G.T.rotation.z=-cur.stifle*D2R;G.M.rotation.z=cur.hock*D2R;G.D.rotation.z=-cur.dig*D2R;updSM();dynList.forEach(o=>o.dirty=true);}
+
+/* ---------- view / resize ---------- */
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
+  const need=Math.max(64/(2*Math.tan(cam.fov*D2R/2)),40/(2*Math.tan(cam.fov*D2R/2))/cam.aspect)*1.12;baseDist=need;}
+let baseDist=110;
+const VIEWS={lat:[0,0,1],med:[0,0,-1],cr:[1,0,.12],cd:[-1,0,.12]};
+let flyT=null;
+function setView(k,instant){const d=V(...VIEWS[k]).normalize(),tgt=V(1,29,k==='lat'||k==='med'?0:-1);const end=tgt.clone().addScaledVector(d,baseDist).add(V(0,6,0));
+  if(instant||matchMedia('(prefers-reduced-motion:reduce)').matches){cam.position.copy(end);ctl.target.copy(tgt);return;}
+  flyT={s:cam.position.clone(),e:end,ts:ctl.target.clone(),te:tgt,t:0};}
+new ResizeObserver(resize).observe(stage);resize();setView('lat',true);
+
+/* ---------- visibility / materials ---------- */
+let mOp=1,bOp=1;
+function applyVis(){for(const o of S){const v=LAYON[o.layer]&&!o.hidden;o.meshes.forEach(m=>m.visible=v);if(o.grp)o.grp.visible=v;}
+  for(const o of S){const isM=o.kind==='mus',isB=o.kind==='bone',op=isM?mOp:isB?bOp:1,m=o.mat;const tr=op<.999;
+    if(m.transparent!==tr){m.transparent=tr;m.depthWrite=!tr;m.side=tr?THREE.FrontSide:THREE.DoubleSide;m.needsUpdate=true;}m.opacity=op;}
+  renderList();}
+function setClip(on){clipOn=on;for(const m of ALLM){m.clippingPlanes=on?[clip]:null;m.needsUpdate=true;}}
+
+/* ---------- selection & info ---------- */
+let sel=null,hov=null;
+function hl(){for(const o of S){const e=o===sel?.16:o===hov?.08:0;o.mat.emissive.setRGB(e,e*.8,e*.25);}}
+const KIND={bone:'Bone',lig:'Ligament',mus:'Muscle',nerve:'Nerve',vessel:'Vessel',soft:'Soft tissue'};
+function info(){const el=$('#info');
+  if(!sel){el.innerHTML='<p class="empty">구조를 클릭하면 기시·정지·작용·신경지배가 여기 표시됩니다. 위쪽 도구로 자르고, 젖히고, 댕기고, 수축시켜 보세요.</p>';return;}
+  const o=sel,f=o.info||{},rows=[];
+  const add=(k,v)=>{if(v)rows.push(`<dt>${k}</dt><dd>${esc(v)}</dd>`);};
+  add('Description',f.d);add('Origin',f.o);add('Insertion',f.i);add('Action',f.a);add('Innervation',f.n);
+  const st=[];if(o.cut!=null)st.push('절단됨');if(o.reflT>0)st.push('젖혀짐');if(o.rv&&o.rv.lengthSq()>1e-4)st.push('견인됨');
+  el.innerHTML=`<div class="nm">${esc(o.name)}</div><div class="lt">${esc(o.lt||'')}</div><span class="chip">${KIND[o.kind]}${st.length?' · '+st.join(' · '):''}</span>
+   <dl>${rows.join('')}</dl>${f.note?`<div class="note">${esc(f.note)}</div>`:''}
+   <div class="acts">${o.dyn?`<button class="btn" data-a="cut">${o.cut==null?'중간 절단':'봉합 (복원)'}</button><button class="btn" data-a="refl">${o.reflT>0?'되돌리기':'젖히기'}</button>`:''}
+   ${o.kind==='mus'&&o.opt.act.some(x=>x)?'<button class="btn pri" data-a="con">누르고 있으면 수축</button>':''}
+   ${o.dyn&&o.rv.lengthSq()>1e-4?'<button class="btn" data-a="unret">견인 해제</button>':''}
+   <button class="btn" data-a="iso">단독 보기</button><button class="btn" data-a="hide">숨기기</button></div>`;}
+function select(o){sel=o;hl();info();renderList(true);}
+$('#info').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||!sel)return;const a=b.dataset.a,o=sel;
+  if(a==='cut'){if(o.cut==null)doCut(o,.5);else restore(o);}
+  if(a==='refl')doRefl(o);
+  if(a==='unret'){o.rv.set(0,0,0);o.dirty=true;}
+  if(a==='hide'){o.hidden=true;applyVis();sel=null;}
+  if(a==='iso'){S.forEach(s=>s.hidden=!(s===o||s.kind==='bone'));if(!LAYON[o.layer]){LAYON[o.layer]=true;syncLayers();}LAYON.bone=true;syncLayers();applyVis();toast('단독 보기 — "숨긴 구조 모두 표시"로 복귀');}
+  info();});
+$('#info').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-a=con]');if(b&&sel){sel.actT=1;holding=sel;}});
+addEventListener('pointerup',()=>{if(holding){holding.actT=0;holding=null;}});
+let holding=null;
+
+/* ---------- actions ---------- */
+function doCut(o,t){if(!o.dyn){toast('뼈는 단면(Section plane) 기능으로 잘라보세요');return;}if(o.cut!=null){toast('이미 절단됨 — 정보 카드에서 봉합할 수 있습니다');return;}
+  o.cut=Math.min(.92,Math.max(.08,t));o.dirty=true;toast(`${o.name} 절단`);if(sel===o)info();}
+function doRefl(o){if(!o.dyn){toast('뼈는 젖힐 수 없습니다');return;}if(o.cut==null)o.cut=o.kind==='mus'?Math.min(.9,Math.max(.1,((o.opt.a||0)+(o.opt.b||1))/2)):.5;
+  o.reflT=o.reflT>0?0:1;o.dirty=true;toast(o.reflT?`${o.name} 젖힘 → 깊은 구조 노출`:`${o.name} 원위치`);if(sel===o)info();}
+function restore(o){o.cut=null;o.reflT=0;o.refl=0;o.rv.set(0,0,0);o.dirty=true;}
+
+/* ---------- picking ---------- */
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+function pick(x,y){const r=cv.getBoundingClientRect();ndc.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);ray.setFromCamera(ndc,cam);
+  const ms=[];for(const o of S)if(LAYON[o.layer]&&!o.hidden)ms.push(...o.meshes);
+  const hits=ray.intersectObjects(ms,false);
+  for(const h of hits){if(clipOn&&clip.distanceToPoint(h.point)<0)continue;const o=BYID[h.object.userData.sid];
+    if(o.mat.opacity<.5&&hits.some(q=>q!==h&&!(clipOn&&clip.distanceToPoint(q.point)<0)&&BYID[q.object.userData.sid].mat.opacity>=.5))continue;
+    return{o,p:h.point,mesh:h.object};}return null;}
+function tAt(o,p){let bt=.5,bd=1e9;for(const l of o.lofts)l.P.forEach((q,k)=>{const d=q.distanceToSquared(p);if(d<bd){bd=d;bt=l.ts[k];}});return bt;}
+
+/* ---------- tools & pointer ---------- */
+let tool='select';
+const HINTS={select:'클릭: 구조 선택 · 드래그: 회전 · 휠/핀치: 확대 · 우클릭(두 손가락) 드래그: 이동',scalpel:'근육·신경·혈관·인대를 클릭한 지점에서 횡절단합니다. 뼈는 아래 “단면” 기능을 쓰세요.',reflect:'근육을 클릭하면 근복 중간을 절단하고 기시·정지 쪽으로 젖혀 깊은 층을 드러냅니다. 다시 클릭하면 되돌립니다.',retract:'구조를 잡고 드래그하면 견인기로 당기듯 옆으로 벌어집니다. 놓은 자리에 고정되고, 정보 카드에서 해제할 수 있습니다.',contract:'근육을 누르고 있으면 수축합니다 — 근복이 두꺼워지고 관절이 움직여 작용을 보여줍니다.'};
+function setTool(t){tool=t;$$('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));$('#hint').textContent=HINTS[t];}
+$$('.tool').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));setTool('select');
+addEventListener('keydown',e=>{if(e.target.matches('input'))return;const i='12345'.indexOf(e.key);if(i>=0)setTool(['select','scalpel','reflect','retract','contract'][i]);if(e.key==='Escape')select(null);});
+let down=null,drag=null;
+stage.addEventListener('pointerdown',e=>{if(e.target!==cv)return;down={x:e.clientX,y:e.clientY,b:e.button};
+  if(e.button!==0)return;
+  if(tool==='retract'||tool==='contract'){const h=pick(e.clientX,e.clientY);
+    if(h&&h.o.dyn){ctl.enabled=false;cv.setPointerCapture(e.pointerId);
+      if(tool==='retract'){const n=cam.getWorldDirection(V(0,0,0));const o=h.o;if(o.rv.lengthSq()<1e-6)o.rc=tAt(o,h.p);
+        drag={o,plane:new THREE.Plane().setFromNormalAndCoplanarPoint(n,h.p),start:h.p.clone(),rv0:o.rv.clone()};}
+      else{if(h.o.kind!=='mus'){toast('수축은 근육에서만 가능합니다');}else{h.o.actT=1;holding=h.o;}}
+      select(h.o);}}
+},true);
+stage.addEventListener('pointermove',e=>{
+  if(drag){const r=cv.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ndc,cam);const p=V(0,0,0);
+    if(ray.ray.intersectPlane(drag.plane,p)){const d=p.sub(drag.start);drag.o.rv.copy(drag.rv0).add(d);if(drag.o.rv.length()>12)drag.o.rv.setLength(12);drag.o.dirty=true;}return;}
+  hovQ={x:e.clientX,y:e.clientY};});
+let hovQ=null;
+stage.addEventListener('pointerleave',()=>{hovQ=null;hov=null;hl();$('#tip').style.display='none';});
+addEventListener('pointerup',e=>{const wasDrag=drag;drag=null;ctl.enabled=true;
+  if(wasDrag){if(sel===wasDrag.o)info();down=null;return;}
+  if(!down||e.target!==cv){down=null;return;}const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y);const b=down.b;down=null;if(moved>6||b!==0)return;
+  if(tool==='contract'||tool==='retract')return;
+  const h=pick(e.clientX,e.clientY);if(!h){if(tool==='select')select(null);return;}
+  if(tool==='scalpel')doCut(h.o,tAt(h.o,h.p));
+  if(tool==='reflect')doRefl(h.o);
+  select(h.o);});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+$$('.views button').forEach(b=>b.onclick=()=>setView(b.dataset.view));
+
+let tTo=null;function toast(m){const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(tTo);tTo=setTimeout(()=>t.style.opacity=0,1800);}
+
+/* ---------- section plane ---------- */
+const PL={sag:{n:[0,0,-1],min:-8,max:6},tra:{n:[0,-1,0],min:0,max:62},dor:{n:[-1,0,0],min:-12,max:16}};
+let plMode='off',plFlip=false;
+function updPlane(){if(plMode==='off')return;const c=PL[plMode],v=+$('#planePos').value,pos=c.min+(c.max-c.min)*v,s=plFlip?-1:1;
+  clip.normal.set(c.n[0]*s,c.n[1]*s,c.n[2]*s);clip.constant=-(clip.normal.x*(c.n[0]?pos:0)+clip.normal.y*(c.n[1]?pos:0)+clip.normal.z*(c.n[2]?pos:0));}
+$$('#planeSeg button').forEach(b=>b.onclick=()=>{plMode=b.dataset.p;$$('#planeSeg button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  const on=plMode!=='off';$('#planePos').disabled=!on;$('#planeFlip').disabled=!on;
+  if(on){$('#planePos').value=plMode==='sag'?((.45+8)/14).toFixed(3):plMode==='tra'?(40/62).toFixed(3):(12/28).toFixed(3);updPlane();}setClip(on);});
+$('#planePos').oninput=updPlane;$('#planeFlip').onclick=()=>{plFlip=!plFlip;updPlane();};
+
+/* ---------- joints UI ---------- */
+J.forEach(j=>{const r=$('#j_'+j);r.oninput=()=>{slid[j]=+r.value;$('#o_'+j).textContent=r.value+'°';};});
+$('#gait').onclick=e=>{gaitOn=!gaitOn;e.target.setAttribute('aria-pressed',gaitOn);e.target.textContent=gaitOn?'보행 정지':'보행 재생';};
+$('#poseReset').onclick=()=>{J.forEach(j=>{slid[j]=0;$('#j_'+j).value=0;$('#o_'+j).textContent='0°';});gaitOn=false;$('#gait').textContent='보행 재생';$('#gait').setAttribute('aria-pressed',false);};
+
+/* ---------- layers & list ---------- */
+function syncLayers(){$$('#layers input').forEach(i=>i.checked=LAYON[i.value]);}
+$('#layers').innerHTML=LAYERS.map(l=>`<label><input type="checkbox" value="${l[0]}" checked><span class="sw" style="background:${l[2]}"></span>${l[1]}</label>`).join('');
+$('#layers').onchange=e=>{LAYON[e.target.value]=e.target.checked;applyVis();};
+$('#mOp').oninput=e=>{mOp=+e.target.value;$('#o_mOp').textContent=Math.round(mOp*100)+'%';applyVis();};
+$('#bOp').oninput=e=>{bOp=+e.target.value;$('#o_bOp').textContent=Math.round(bOp*100)+'%';applyVis();};
+let lblOn=innerWidth>600;$('#lblT').setAttribute('aria-pressed',lblOn);$('#lblT').textContent=lblOn?'라벨 켜짐':'라벨 꺼짐';$('#lblT').onclick=e=>{lblOn=!lblOn;e.target.setAttribute('aria-pressed',lblOn);e.target.textContent=lblOn?'라벨 켜짐':'라벨 꺼짐';};
+$('#showAll').onclick=()=>{S.forEach(o=>o.hidden=false);LAYERS.forEach(l=>LAYON[l[0]]=true);syncLayers();applyVis();};
+$('#resetAll').onclick=()=>{S.forEach(o=>{o.hidden=false;if(o.dyn){restore(o);o.act=o.actT=0;}});LAYERS.forEach(l=>LAYON[l[0]]=true);syncLayers();
+  $('#poseReset').click();$('#planeSeg button').click();mOp=bOp=1;$('#mOp').value=$('#bOp').value=1;$('#o_mOp').textContent=$('#o_bOp').textContent='100%';applyVis();select(null);setView('lat');};
+function renderList(keepScroll){const q=$('#q').value.trim().toLowerCase();
+  $('#list').innerHTML=LAYERS.map(l=>{const its=S.filter(o=>o.layer===l[0]&&(!q||(o.name+' '+(o.lt||'')).toLowerCase().includes(q)));if(!its.length)return'';
+    return`<div class="grp">${l[1]}</div>`+its.map(o=>`<div class="it"><input type="checkbox" data-v="${o.id}" ${o.hidden?'':'checked'} aria-label="show ${esc(o.name)}"><button data-s="${o.id}" class="${o===sel?'on':''}">${esc(o.name)}</button></div>`).join('');}).join('')||'<p class="empty">검색 결과 없음</p>';}
+$('#q').oninput=()=>renderList();
+$('#list').onclick=e=>{const b=e.target.closest('[data-s]');if(b){const o=BYID[b.dataset.s];if(!LAYON[o.layer]){LAYON[o.layer]=true;syncLayers();}o.hidden=false;applyVis();select(o);}};
+$('#list').onchange=e=>{const c=e.target.closest('[data-v]');if(c){BYID[c.dataset.v].hidden=!c.checked;applyVis();}};
+
+/* ---------- labels ---------- */
+const LBL={};const lw=$('#labels');
+for(const o of S){const d=document.createElement('div');d.className='lb';d.textContent=o.name;lw.appendChild(d);LBL[o.id]=d;}
+const PW=V(0,0,0);let occTick=0;const OCC={};
+function anchorW(o){return o.dyn?PW.copy(o.anchor):PW.copy(o.anchorL).add(PIV[o.seg]).applyMatrix4(SM[o.seg]);}
+function updLabels(){const w=stage.clientWidth,h=stage.clientHeight;const doOcc=(occTick++%12)===0;const placed=[];const order=[...S].sort((a,b)=>(b===sel)-(a===sel)||(b===hov)-(a===hov));
+  for(const o of order){const d=LBL[o.id];const vis=LAYON[o.layer]&&!o.hidden&&(lblOn||o===sel||o===hov);
+    if(!vis){d.style.display='none';continue;}
+    const p=anchorW(o);if(clipOn&&clip.distanceToPoint(p)<0){d.style.display='none';continue;}
+    if(doOcc&&o!==sel){const dir=p.clone().sub(cam.position),dist=dir.length();ray.set(cam.position,dir.normalize());
+      const ms=[];for(const s of S)if(LAYON[s.layer]&&!s.hidden&&s.mat.opacity>.5)ms.push(...s.meshes);
+      const hs=ray.intersectObjects(ms,false).filter(x=>!(clipOn&&clip.distanceToPoint(x.point)<0));OCC[o.id]=hs.length&&hs[0].object.userData.sid!==o.id&&hs[0].distance<dist-1.2;}
+    if(OCC[o.id]&&o!==sel&&o!==hov){d.style.display='none';continue;}
+    const s=p.clone().project(cam);if(s.z>1){d.style.display='none';continue;}
+    const x=(s.x*.5+.5)*w,y=(-s.y*.5+.5)*h-7,lw2=o.name.length*6.6+12;if(o!==sel&&o!==hov&&placed.some(r=>Math.abs(r[1]-y)<15&&x<r[0]+r[2]&&r[0]<x+lw2)){d.style.display='none';continue;}placed.push([x,y,lw2]);
+    d.style.display='flex';d.className='lb'+(o===sel?' sel':'');d.style.transform=`translate(${x}px,${y}px)`;}}
+
+/* ---------- loop ---------- */
+let last=performance.now(),prevKey='';
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(flyT){flyT.t=Math.min(1,flyT.t+dt*2.2);const k=flyT.t<.5?2*flyT.t*flyT.t:1-Math.pow(-2*flyT.t+2,2)/2;cam.position.lerpVectors(flyT.s,flyT.e,k);ctl.target.lerpVectors(flyT.ts,flyT.te,k);if(flyT.t>=1)flyT=null;}
+  const eff={hip:0,stifle:0,hock:0,dig:0};
+  for(const o of dynList){if(o.kind==='mus'){const pa=o.act;o.act+=(o.actT-o.act)*Math.min(1,dt*7);if(Math.abs(o.act-pa)>1e-4)o.dirty=true;
+      if(o.act>.002)J.forEach((j,i)=>eff[j]+=o.act*o.opt.act[i]*42);}
+    const pr=o.refl;o.refl+=(o.reflT-o.refl)*Math.min(1,dt*5);if(Math.abs(o.refl-pr)>1e-4)o.dirty=true;}
+  if(gaitOn)gph+=dt*3.4;
+  const gait=gaitOn?{hip:22*Math.sin(gph)+6,stifle:18+22*Math.max(0,Math.sin(gph+1.4)),hock:12+20*Math.max(0,Math.sin(gph+1.8)),dig:-8*Math.sin(gph+2.4)}:{hip:0,stifle:0,hock:0,dig:0};
+  for(const j of J){const tgt=Math.max(LIM[j][0],Math.min(LIM[j][1],slid[j]+eff[j]+gait[j]));cur[j]+=(tgt-cur[j])*Math.min(1,dt*(gaitOn?14:9));}
+  const key=J.map(j=>cur[j].toFixed(2)).join();if(key!==prevKey||poseDirty){prevKey=key;poseDirty=false;applyPose();}
+  for(const o of dynList)if(o.dirty)updDyn(o);
+  if(hovQ&&!drag){const h=pick(hovQ.x,hovQ.y),n=h?h.o:null;const tip=$('#tip');
+    if(n!==hov){hov=n;hl();}
+    if(n){const r=stage.getBoundingClientRect();tip.textContent=n.name;tip.style.display='block';tip.style.left=Math.min(r.width-160,hovQ.x-r.left+14)+'px';tip.style.top=(hovQ.y-r.top+14)+'px';}else tip.style.display='none';hovQ=null;}
+  ctl.update();R.render(scene,cam);updLabels();requestAnimationFrame(frame);}
+updSM();applyVis();info();$('#load').remove();requestAnimationFrame(frame);
+window.__dbg={S,BYID,doCut,doRefl,select,cam,ctl,setView,slid,R,scene,dynList,setTool,LAYON,applyVis};
+}
+</script>
+</body>
+</html>
