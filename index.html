@@ -134,7 +134,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--acc);margin:0}
     <input id="q" type="search" placeholder="검색 (e.g. sciatic, gastrocnemius)" autocomplete="off">
     <div class="list" id="list"></div>
   </div>
-  <p class="foot">학습용 단순화 모델입니다. 형태와 위치는 실제 비율을 근사했으며, 일부 근육은 하나로 묶어 표현했습니다 (예: quadriceps 일부, digital flexor tendons).</p>
+  <p class="foot">교육용 모식 3D 모델 · CT/MRI 분할 또는 실측 좌표가 아닙니다. 관절 움직임·절단·건의 주행은 근사 표현이며 진단·수술 계획에 사용하지 마세요. <a href="ANATOMY_SOURCES.md">해부학 근거 및 한계</a></p>
 </aside>
 </div>
 
@@ -352,6 +352,118 @@ const VESS=[
    {d:'Crosses the lateral surface of the distal crus obliquely (craniodistal → caudoproximal) and joins the distal caudal femoral v. in the popliteal region.',a:'Drains the lateral crus and paw.',note:'개에서 채혈·IV catheter 대표 부위 — 원위 하퇴 외측, hock 근위에서 압박해 노출.'}]
 ];
 
+/* ---------- reference-guided anatomy expansion (schematic geometry, not CT) ---------- */
+const SOURCES={
+ lab5:['UMN: rump and thigh','https://vanat.ahc.umn.edu/carnLabs/Lab05/Lab05.html'],
+ lab6:['UMN: deep hip and cranial crus','https://vanat.ahc.umn.edu/carnLabs/Lab06/Lab06.html'],
+ lab7:['UMN: caudal crus and joints','https://vanat.ahc.umn.edu/carnLabs/Lab07/Lab07.html'],
+ lab20:['UMN: pelvic limb vessels','https://vanat.ahc.umn.edu/carnLabs/Lab20/Lab20.html'],
+ lab21:['UMN: pelvic limb nerves and pedal arteries','https://vanat.ahc.umn.edu/carnLabs/Lab21/Lab21.html'],
+ bones:['Sheridan: canine skeletal atlas','https://ltsa.sheridancollege.ca/apps/vettech/'],
+ quad:['Canine quadriceps anatomy, 2026','https://www.scielo.br/j/cr/a/YKYkVLh3kfwPsrcNvTSZhZK/?lang=en'],
+ men:['Comparative canine meniscus review, 2018','https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2018.00073/full'],
+ ivis:['IVIS: cruciate and meniscal injuries','https://www.ivis.org/library/mechanisms-of-disease-small-animal-surgery-3rd-ed/cranial-cruciate-ligament-and-meniscal-injuries-dogs'],
+ vessel:['UMN: popliteal and tibial arteries','https://vanat.ahc.umn.edu/carnLabs/Lab20/Img20-11.html'],
+ gait:['Canine musculoskeletal gait model, 2020','https://pmc.ncbi.nlm.nih.gov/articles/PMC7079575/'],
+ tarsus:['Canine skeletal anatomy','https://veteriankey.com/canine-anatomy/']
+};
+const refsById={};
+function citeIds(ids,...refs){ids.split(' ').forEach(id=>refsById[id]=refs);}
+function named(arr,id){const o=arr.find(a=>a[0]===id);if(!o)throw Error('Unknown structure '+id);return o;}
+function staticBone(id,name,lt,parts,d){return {id,name,lt,seg:'M',parts,info:{d}};}
+/* Seven canine tarsal bones: talus and calcaneus already exist. Central plus I-IV individually selectable.
+   Approximate positions; IV spans both distal rows laterally. */
+const oldTarsals=BONES.findIndex(b=>b.id==='tarsals');
+BONES.splice(oldTarsals,1,
+ staticBone('tarsal-central','Central tarsal bone','Os tarsi centrale',[{b:[-3.7,10.65,-.1,.9,.56,.82]}],'Central intertarsal column, distal to talus and proximal to tarsals I–III.'),
+ staticBone('tarsal1','Tarsal bone I','Os tarsale I',[{b:[-3.55,9.65,-1.05,.49,.42,.35]}],'Medial distal tarsal bone; digit I is variable in dogs.'),
+ staticBone('tarsal2','Tarsal bone II','Os tarsale II',[{b:[-3.45,9.35,-.43,.63,.44,.31]}],'Distal tarsal row, proximal to metatarsal II.'),
+ staticBone('tarsal3','Tarsal bone III','Os tarsale III',[{b:[-3.4,9.3,.27,.68,.48,.37]}],'Distal tarsal row, proximal to metatarsal III.'),
+ staticBone('tarsal4','Tarsal bone IV','Os tarsale IV',[{b:[-3.65,10.05,1.12,.79,1.14,.57]}],'Lateral column spanning the central and distal tarsal levels; articulates with lateral metatarsals.')
+);
+citeIds('tarsal-central tarsal1 tarsal2 tarsal3 tarsal4','bones','tarsus');
+BONES.push({id:'popliteal-sesamoid',seg:'F',name:'Popliteal sesamoid',lt:'Os sesamoideum m. poplitei',info:{d:'Small sesamoid in the popliteus origin tendon near the lateral femoral condyle.'},parts:[{b:[5.1,31.25,2.22,.28,.28,.23]}]});
+citeIds('popliteal-sesamoid','lab7');
+/* Menisci: C-shaped, tibia-fixed teaching proxies with an open inner edge.
+   Their actual deformation and sliding under load are not simulated. */
+LAYERS.push(['cartilage','반월판 (Menisci)','#76b9c0'],['tendon','건 (Tendons)','#e9e1cd']);
+LAYON.cartilage=LAYON.tendon=true;
+const MENISCI=[[-.53,-1,'medial'],[1.33,1,'lateral']].map(([z,side,label])=>{
+ const p=Array.from({length:13},(_,i)=>{const a=-Math.PI*.82+Math.PI*1.64*i/12;return [5.6+1.0*Math.sin(a),30.68,z+side*.55*Math.cos(a)];});
+ return {id:'meniscus-'+label,seg:'T',name:label[0].toUpperCase()+label.slice(1)+' meniscus',lt:'Meniscus '+(side<0?'medialis':'lateralis'),
+ info:{d:'Semilunar fibrocartilage between the '+label+' femoral and tibial condyles.',a:'Distributes contact load and contributes to stifle congruence.',note:side<0?'Medial meniscus is less mobile and commonly injured with CrCL disease.':'Caudal horn has a meniscofemoral attachment. Motion is simplified in this model.'},
+ parts:[{p,r:[.10,.23,.29,.23,.10],w:1.25,t:.65,ref:[0,1,0],n:32}]};
+});
+citeIds('meniscus-medial meniscus-lateral','lab7','men','ivis');
+LIGS.push(
+ ['femoral-head-lig','Ligament of femoral head','Lig. capitis ossis femoris',[['P',0,50,-2.65],['F',.1,50.1,-1.85]],{r:.15},{o:'Acetabular fossa',i:'Fovea of femoral head',a:'Contributes to hip stability.'}],
+ ['transverse-acetabular','Transverse acetabular ligament','Lig. transversum acetabuli',[['P',-1.25,48.65,.25],['P',0,48.1,.25],['P',1.25,48.65,.25]],{r:.13},{d:'Bridges the acetabular notch.'}],
+ ['meniscofemoral','Meniscofemoral ligament','Lig. meniscofemorale',[['T',5.064,30.68,.866],['F',5.5,31.5,.06]],{r:.12},{o:'Caudal horn of lateral meniscus',i:'Lateral surface of medial femoral condyle',a:'Anchors the lateral meniscus to the femur.'}]
+);
+citeIds('femoral-head-lig transverse-acetabular','lab7');citeIds('meniscofemoral','lab7','men','ivis');
+/* Fourth quadriceps head: separate deep belly and insertion. */
+MUS.push(
+ ['vi','Vastus intermedius','M. vastus intermedius','mdeep',[['F',1.45,47.1,.65],['F',3.8,42.1,.72],['F',6.4,36.7,.65],['T',7.9,33.55,.5]],{r:.9,tr:.22,w:.9,th:.72,a:0,b:.86,act:[0,-.65,0,0]},{o:'Cranial surface of femoral shaft',i:'Quadriceps tendon and patella; tibial tuberosity via patellar ligament',a:'Stifle extension',n:'Femoral nerve',note:'Deep to rectus femoris; hide the latter to inspect it.'}],
+ ['piriformis','Piriformis','M. piriformis','mdeep',[['P',-4.3,55.4,-.6],['P',-3.4,53.5,.5],['F',-1.45,51.2,1.75]],{r:.6,tr:.18,w:1.1,th:.75,a:0,b:.87,act:[0,0,0,0]},{d:'Small deep gluteal muscle, caudal to middle gluteal; sacral origin is schematic.',a:'Assists hip abduction and extension.',n:'Gluteal nerve supply'}],
+ ['quadratus','Quadratus femoris','M. quadratus femoris','mdeep',[['P',-7.4,47.7,-.1],['F',-4.2,46.5,.25],['F',-.35,46.2,.9]],{r:.54,tr:.15,w:1.4,th:.65,a:0,b:.88,act:[0,0,0,0]},{d:'Deep caudal hip muscle between ischium and proximal femur.',a:'External rotation of femur; rotation not simulated.'}],
+ ['obturator-ext','External obturator','M. obturatorius externus','mdeep',[['P',-3.7,46.1,-4.4],['P',-1.7,47,-2.2],['F',-.8,49.4,.7]],{r:.7,tr:.15,w:1.2,th:.55,a:0,b:.75,act:[0,0,0,0]},{d:'Located external to the obturator foramen; reaches the trochanteric region.',a:'External rotation of femur.',n:'Obturator nerve'}],
+ ['fibb','Fibularis brevis','M. fibularis brevis','mdeep',[['T',-.2,21.6,1.9],['T',-2.5,16.3,1.95],['M',-4,12.2,1.8],['M',-3.5,8.35,1.45]],{r:.48,tr:.13,w:.9,th:.7,a:0,b:.65,act:[0,0,.3,0]},{d:'Deep lateral crural muscle; short tendon reaches the lateral metatarsal region.',a:'Assists tarsal flexion',n:'Common fibular nerve'}],
+ ['lat-ext','Lateral digital extensor','M. extensor digitorum lateralis','mdeep',[['T',4.1,28.6,2.12],['T',1.8,23,2.05],['T',-2.8,15,2.25],['M',-3.5,11.6,2.12],['M',-1.8,5,1.6],['D',1.65,1.65,1.95]],{r:.44,tr:.12,w:.8,th:.8,a:0,b:.48,act:[0,0,.25,-.4]},{d:'Lateral crus muscle with a tendon to the fifth digit.',a:'Assists digit V extension and tarsal flexion',n:'Common fibular nerve'}]
+);
+citeIds('vi','quad','lab21');citeIds('piriformis','lab5');citeIds('quadratus obturator-ext fibb lat-ext','lab6','lab21');
+/* Replace combined DDF belly with two separately inspectable heads and a shared distal path. */
+const ddf=named(MUS,'ddf'),di=MUS.indexOf(ddf);
+MUS.splice(di,1,
+ ['ddf-lat','Lateral digital flexor (DDF)','M. flexor digitorum lateralis','mdeep',[['T',3.6,28.5,1.4],['T',.35,23,1.05],['T',-3.2,16,.55],['M',-4.7,12,0]],{r:.83,tr:.16,w:.95,th:.88,a:0,b:.72,act:[0,0,-.2,.7]},{o:'Caudal proximal tibia and fibula',i:'Shared deep digital flexor tendon to distal phalanges II–V',a:'Digit flexion and tarsal extension',n:'Tibial nerve'}],
+ ['ddf-med','Medial digital flexor (DDF)','M. flexor digitorum medialis','mdeep',[['T',3.5,28,-.55],['T',.15,23,-.65],['T',-3.65,16,-.55],['M',-4.7,12,0]],{r:.49,tr:.13,w:.9,th:.85,a:0,b:.73,act:[0,0,-.2,.7]},{o:'Caudal tibial region',i:'Shared deep digital flexor tendon to distal phalanges II–V',a:'Digit flexion and tarsal extension',n:'Tibial nerve'}]
+);
+const TENDONS=[
+ ['ddf-common','Deep digital flexor common tendon','Tendo m. flexoris digitorum profundi',[['M',-4.7,12,0],['M',-4.4,7,.2],['M',-2.6,2,.3]],{r:.19},{d:'Shared distal tendon of medial and lateral digital flexors. Four terminal slips are shown separately.'}],
+ ['calcaneal-fascial','Accessory calcanean tendon (fascial contribution)','Tendo calcaneus communis (partim)',[['T',.8,26,-1.15],['T',-3.5,20,-.45],['M',-7.9,15.7,.48]],{r:.25,w:1.5},{d:'Schematic shared fascial component from biceps femoris, semitendinosus and gracilis; gastrocnemius and SDF components remain in their original muscles.',a:'Supports tarsal extension.'}]
+];
+const digitZ=[-1.35,-.25,.85,1.95];
+digitZ.forEach((z,i)=>TENDONS.push(['ddf-slip-'+(i+2),'DDF tendon — digit '+(i+2),'Tendo flexorius profundus',[['M',-2.6,2,.3],['D',-.3,.65,z],['D',(i===0||i===3)?1.8:2.4,.6,z]],{r:.1},{d:'Terminal deep flexor tendon to the plantar distal phalanx of digit '+(i+2)+'.'}]));
+citeIds('ddf-lat ddf-med ddf-common ddf-slip-2 ddf-slip-3 ddf-slip-4 ddf-slip-5 calcaneal-fascial','lab7');
+/* Add continuous neural branches; endpoints join the parent nerve in rest coordinates. */
+NERVES.push(
+ ['deep-fibular','Deep fibular nerve','N. fibularis profundus',[['T',4.3,25,2.1],['T',3.8,21,1.25],['T',-.8,15,1.2],['M',-2.45,10.8,.75],['M',-.8,3,.65]],{r:.1},{d:'Branch of common fibular nerve, follows deep cranial crural structures towards dorsal pes.',a:'Motor supply to cranial crus and sensory contribution to dorsal pes.'}],
+ ['superficial-fibular','Superficial fibular nerve','N. fibularis superficialis',[['T',4.3,25,2.1],['T',2.4,20,2.75],['T',-.9,15,2.75],['M',-1.95,10.5,1.7],['M',-.4,3,1.4]],{r:.11},{d:'Branch of common fibular nerve; becomes superficial on craniolateral crus.',a:'Contributes to dorsal paw sensation and crural motor innervation.'}],
+ ['plantar-med','Medial plantar nerve','N. plantaris medialis',[['M',-5.6,12.5,0],['M',-4.5,7,-.65],['M',-2.5,2,-.8]],{r:.1},{d:'Terminal tibial branch on medial plantar pes.',a:'Plantar sensory and motor supply.'}],
+ ['plantar-lat','Lateral plantar nerve','N. plantaris lateralis',[['M',-5.6,12.5,0],['M',-4.5,7,1.05],['M',-2.5,2,1.4]],{r:.1},{d:'Terminal tibial branch on lateral plantar pes.',a:'Plantar sensory and motor supply.'}],
+ ['gluteal-cr','Cranial gluteal nerve','N. gluteus cranialis',[['P',-1.6,55.6,.8],['P',1.5,54.5,1.6],['P',5.8,55.5,2.2]],{r:.14},{d:'Branches from lumbosacral trunk before formation of sciatic nerve.',a:'Middle and deep gluteal muscles and tensor fasciae latae.'}],
+ ['gluteal-ca','Caudal gluteal nerve','N. gluteus caudalis',[['P',-1.6,55.6,.8],['P',-3.2,54.5,2.5],['P',-4,53,3]],{r:.12},{d:'Branches from lumbosacral trunk.',a:'Superficial gluteal muscle.'}]
+);
+citeIds('deep-fibular superficial-fibular plantar-med plantar-lat gluteal-cr gluteal-ca','lab21');
+/* Named transition from femoral to popliteal and tibial/pedal arterial branches. */
+named(VESS,'fema')[4].splice(4);
+named(VESS,'fema')[6].d='Continuation of external iliac artery; courses through femoral triangle and becomes popliteal artery at the stifle.';
+VESS.push(
+ ['popliteal-a','Popliteal artery','A. poplitea','art',[['F',1.4,35,-1.1],['F',3.3,32.4,.25],['T',3,29.2,.3],['T',2.1,27.7,.2]],{r:.23},{d:'Continuation of femoral artery caudal to the stifle; gives rise to tibial arteries.'}],
+ ['cranial-tibial-a','Cranial tibial artery','A. tibialis cranialis','art',[['T',2.1,27.7,.2],['T',3.5,25.5,1.1],['T',3.1,21.9,1.18],['T',-.2,16.1,1.03],['M',-2.3,12,.75]],{r:.16},{d:'Passes cranially through the proximal interosseous region and supplies the cranial crus; continues as dorsal pedal artery.'}],
+ ['caudal-tibial-a','Caudal tibial artery','A. tibialis caudalis','art',[['T',2.1,27.7,.2],['T',-.2,23,-.3],['T',-3.6,16,-.5]],{r:.085},{d:'Smaller branch from the popliteal artery to caudal crural tissues.'}],
+ ['dorsal-pedal-a','Dorsal pedal artery','A. dorsalis pedis','art',[['M',-2.3,12,.75],['M',-2,9.2,.55],['M',-1.3,5.8,.4]],{r:.13},{d:'Continuation of cranial tibial artery on dorsal pes; gives off arcuate and dorsal metatarsal branches.'}],
+ ['deep-femoral-a','Deep femoral artery','A. profunda femoris','art',[['P',5.6,49,-3.6],['P',3.7,48,-3.8],['F',1.2,45,-2.4]],{r:.16},{d:'Branch of external iliac artery supplying deep proximal thigh via its branches.'}]
+);
+citeIds('fema popliteal-a cranial-tibial-a caudal-tibial-a deep-femoral-a','lab20','vessel');citeIds('dorsal-pedal-a','lab21');
+named(VESS,'sapa')[6].a='Supplies medial superficial crus and contributes to pedal circulation; cranial tibial artery is the main source to the pes.';
+citeIds('sapa','lab20','lab21');
+named(MUS,'tcr')[6].n='Common fibular nerve (deep branch)';
+named(LIGS,'mcl')[5].d='Medial collateral ligament blends with joint capsule and medial meniscal attachment.';
+citeIds('mcl','lab7','men');citeIds('tcr lde cfib tib fem saph obt sci','lab21');
+citeIds('gasl gasm sdf bic st grac calcaneus','lab7');
+/* Meniscal horns and intermeniscal connection, derived from the same schematic arc as each meniscus. */
+for(const [z,side,label] of [[-.53,-1,'medial'],[1.33,1,'lateral']]){
+ for(const [end,sign] of [['cranial',1],['caudal',-1]]){
+  const a=sign*Math.PI*.82, x=5.6+Math.sin(a), hz=z+side*.55*Math.cos(a);
+  const id='meniscotibial-'+label+'-'+end;
+  LIGS.push([id,(label+' '+end+' meniscotibial ligament').replace(/^./,c=>c.toUpperCase()),'Lig. meniscotibiale '+(end==='cranial'?'craniale':'caudale'),[['T',x,30.68,hz],['T',x+sign*.26,30.37,.4+side*.14]],{r:.075},{o:end+' horn of '+label+' meniscus',i:end+' intercondylar region of tibia',a:'Anchors the meniscal horn; geometry is schematic.'}]);
+  citeIds(id,'ivis','men');
+ }
+}
+LIGS.push(['intermeniscal','Intermeniscal ligament','Lig. transversum genus',[['T',6.136,30.68,-.066],['T',6.4,30.62,.4],['T',6.136,30.68,.866]],{r:.075},{d:'Connects the cranial horns of the medial and lateral menisci.'}]);
+citeIds('intermeniscal','ivis','men');
+/* Keep existing approximations explicit; references support anatomy, not exact coordinates. */
+
 /* ---------- build ---------- */
 const BONE_COL=0xe6dcc4, BONE_CUT=0xc49d6b;
 function addStatic(d,kind,layer,col,cut){
@@ -373,6 +485,7 @@ function addStatic(d,kind,layer,col,cut){
   o.meshes.forEach(m=>m.userData.sid=o.id);return o;}
 BONES.forEach(b=>addStatic(b,'bone','bone',BONE_COL,BONE_CUT));
 LIGS_STATIC.forEach(b=>addStatic(b,'lig','lig',0xe8e2d2,0xcfc5ad));
+MENISCI.forEach(b=>addStatic(b,'cartilage','cartilage',0x76b9c0,0x4d8790));
 SOFT.forEach(b=>addStatic(b,'soft','soft',b.id==='pads'?0x5b4a45:0xd9a38a,b.id==='pads'?0x3a2c28:0xb5806a));
 
 const NSD=26, dynList=[];
@@ -390,6 +503,8 @@ MUS.forEach(m=>addDyn(m[0],m[1],m[2],'mus',m[3],m[4],m[5],m[6],MCOL[m[3]],0x7a1f
 LIGS.forEach(m=>addDyn(m[0],m[1],m[2],'lig','lig',m[3],m[4],m[5],0xece6d6,0xc8bea6));
 NERVES.forEach(m=>addDyn(m[0],m[1],m[2],'nerve','nerve',m[3],m[4],m[5],0xf0c419,0xc79500));
 VESS.forEach(m=>addDyn(m[0],m[1],m[2],'vessel','vessel',m[4],m[5],m[6],m[3]==='art'?0xd23b3b:0x3f5fb5,m[3]==='art'?0x7d1515:0x21336a));
+
+TENDONS.forEach(m=>addDyn(m[0],m[1],m[2],'tendon','tendon',m[3],m[4],m[5],0xe9e1cd,0xc5b89b));
 
 /* profile & update */
 function belly(o,t){const {a=0,b=1}=o.opt;if(t<=a||t>=b)return 0;return Math.pow(Math.sin(Math.PI*(t-a)/(b-a)),.6);}
@@ -442,15 +557,17 @@ function setClip(on){clipOn=on;for(const m of ALLM){m.clippingPlanes=on?[clip]:n
 /* ---------- selection & info ---------- */
 let sel=null,hov=null;
 function hl(){for(const o of S){const e=o===sel?.16:o===hov?.08:0;o.mat.emissive.setRGB(e,e*.8,e*.25);}}
-const KIND={bone:'Bone',lig:'Ligament',mus:'Muscle',nerve:'Nerve',vessel:'Vessel',soft:'Soft tissue'};
+const KIND={bone:'Bone',lig:'Ligament',mus:'Muscle',nerve:'Nerve',vessel:'Vessel',soft:'Soft tissue',cartilage:'Fibrocartilage',tendon:'Tendon'};
 function info(){const el=$('#info');
   if(!sel){el.innerHTML='<p class="empty">구조를 클릭하면 기시·정지·작용·신경지배가 여기 표시됩니다. 위쪽 도구로 자르고, 젖히고, 댕기고, 수축시켜 보세요.</p>';return;}
   const o=sel,f=o.info||{},rows=[];
   const add=(k,v)=>{if(v)rows.push(`<dt>${k}</dt><dd>${esc(v)}</dd>`);};
   add('Description',f.d);add('Origin',f.o);add('Insertion',f.i);add('Action',f.a);add('Innervation',f.n);
+  const refs=(refsById[o.id]||[]).map(k=>SOURCES[k]);
+  const sourceHtml=refs.length?'<div class="foot">Anatomical references (geometry is schematic): '+refs.map(([name,url])=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+'</a>').join(' · ')+'</div>':'';
   const st=[];if(o.cut!=null)st.push('절단됨');if(o.reflT>0)st.push('젖혀짐');if(o.rv&&o.rv.lengthSq()>1e-4)st.push('견인됨');
   el.innerHTML=`<div class="nm">${esc(o.name)}</div><div class="lt">${esc(o.lt||'')}</div><span class="chip">${KIND[o.kind]}${st.length?' · '+st.join(' · '):''}</span>
-   <dl>${rows.join('')}</dl>${f.note?`<div class="note">${esc(f.note)}</div>`:''}
+   <dl>${rows.join('')}</dl>${f.note?`<div class="note">${esc(f.note)}</div>`:''}${sourceHtml}
    <div class="acts">${o.dyn?`<button class="btn" data-a="cut">${o.cut==null?'중간 절단':'봉합 (복원)'}</button><button class="btn" data-a="refl">${o.reflT>0?'되돌리기':'젖히기'}</button>`:''}
    ${o.kind==='mus'&&o.opt.act.some(x=>x)?'<button class="btn pri" data-a="con">누르고 있으면 수축</button>':''}
    ${o.dyn&&o.rv.lengthSq()>1e-4?'<button class="btn" data-a="unret">견인 해제</button>':''}
